@@ -18,7 +18,7 @@ const ACHIEVEMENTS = [
     ['code' => 'col_25000', 'titre' => 'Encyclopédie vivante', 'description' => 'Posséder 25 000 jeux différents.', 'categorie' => 'Collection', 'metric' => 'uniques', 'cible' => 25000, 'recompense' => 1000],
     ['code' => 'col_50000', 'titre' => 'Gardien des 50 000', 'description' => 'Posséder 50 000 jeux différents.', 'categorie' => 'Collection', 'metric' => 'uniques', 'cible' => 50000, 'recompense' => 1700],
     ['code' => 'col_100000', 'titre' => 'Seigneur du catalogue', 'description' => 'Posséder 100 000 jeux différents.', 'categorie' => 'Collection', 'metric' => 'uniques', 'cible' => 100000, 'recompense' => 3500],
-    ['code' => 'col_250000', 'titre' => 'Panthéon absolu', 'description' => 'Posséder 250 000 jeux différents.', 'categorie' => 'Collection', 'metric' => 'uniques', 'cible' => 250000, 'recompense' => 7000],
+    ['code' => 'col_200000', 'titre' => 'Panthéon absolu', 'description' => 'Posséder 200 000 jeux différents.', 'categorie' => 'Collection', 'metric' => 'uniques', 'cible' => 200000, 'recompense' => 7000],
 
     ['code' => 'cards_100', 'titre' => 'Chasseur de packs', 'description' => 'Accumuler 100 cartes au total.', 'categorie' => 'Volume', 'metric' => 'total', 'cible' => 100, 'recompense' => 15],
     ['code' => 'cards_500', 'titre' => 'Pile sans fin', 'description' => 'Accumuler 500 cartes au total.', 'categorie' => 'Volume', 'metric' => 'total', 'cible' => 500, 'recompense' => 35],
