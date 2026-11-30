@@ -395,6 +395,23 @@
           setMsg(`Rareté de « ${g.titre} » mise à jour (${sel.value}).`);
         } catch (err) { setMsg(err.message); }
       });
+
+      const minIn = document.createElement('input');
+      minIn.type = 'number';
+      minIn.min = '0';
+      minIn.placeholder = 'Prix min (auto)';
+      minIn.value = g.prix_min ? String(g.prix_min) : '';
+      minIn.style.width = '8rem';
+      const minBtn = el('button', '', 'Prix min');
+      minBtn.type = 'button';
+      minBtn.addEventListener('click', async () => {
+        try {
+          const val = minIn.value.trim() === '' ? null : Number(minIn.value);
+          await call('game_min_price', 'POST', { id: g.id, prix_min: val });
+          setMsg(`Prix min de « ${g.titre} » mis à jour (${val && val > 0 ? val + ' cr.' : 'auto rareté'}).`);
+        } catch (err) { setMsg(err.message); }
+      });
+
       const delBtn = el('button', 'a-danger', 'Supprimer');
       delBtn.type = 'button';
       delBtn.addEventListener('click', async () => {
@@ -405,7 +422,7 @@
           loadGames(q);
         } catch (err) { setMsg(err.message); }
       });
-      actions.append(sel, saveBtn, delBtn);
+      actions.append(sel, saveBtn, minIn, minBtn, delBtn);
       row.append(top, actions);
       list.append(row);
     });
@@ -419,8 +436,8 @@
 
     const marketChk = document.createElement('input');
     marketChk.type = 'checkbox';
-    marketChk.checked = s.market_enabled === '1';
-    const l1 = el('label', '', 'Activer le marché (pour plus tard)');
+    marketChk.checked = s.market_enabled !== '0';
+    const l1 = el('label', '', 'Activer le marché');
     l1.append(marketChk);
 
     const feeIn = document.createElement('input');
@@ -437,20 +454,37 @@
     const l3 = el('label', '', 'Mode maintenance');
     l3.append(maintChk);
 
+    const minTitle = el('h3', '', 'Prix minimum par rareté (crédits)');
+    const minInputs = {};
+    const minLabs = RARITIES.map((r) => {
+      const inp = document.createElement('input');
+      inp.type = 'number';
+      inp.min = '1';
+      inp.max = '10000000';
+      inp.value = s['min_price_' + r] || '1';
+      minInputs[r] = inp;
+      const lab = el('label', '', `Min. ${r}`);
+      lab.append(inp);
+      return lab;
+    });
+
     const save = el('button', 'primary', 'Enregistrer les paramètres');
     save.type = 'button';
     save.addEventListener('click', async () => {
+      const min_prices = {};
+      RARITIES.forEach((r) => { min_prices[r] = Number(minInputs[r].value) || 1; });
       try {
         await call('settings_save', 'POST', {
           market_enabled: marketChk.checked ? 1 : 0,
           market_fee_pct: Number(feeIn.value) || 0,
-          maintenance_mode: maintChk.checked ? 1 : 0
+          maintenance_mode: maintChk.checked ? 1 : 0,
+          min_prices
         });
-        setMsg('Paramètres enregistrés.');
+        setMsg('Paramètres et prix minimums enregistrés.');
       } catch (err) { setMsg(err.message); }
     });
 
-    form.append(l1, l2, l3, save);
+    form.append(l1, l2, l3, minTitle, ...minLabs, save);
     box.replaceChildren(form);
   }
 
@@ -471,13 +505,12 @@
   }
 
   function showAdmin() {
-    byId('browse').hidden = true;
-    byId('booster').hidden = true;
-    byId('succes').hidden = true;
+    ['browse', 'booster', 'market', 'succes', 'profile'].forEach((id) => {
+      const node = byId(id);
+      if (node) node.hidden = true;
+    });
     byId('admin').hidden = false;
-    document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
-    byId('tab-booster').classList.remove('active');
-    byId('tab-succes').classList.remove('active');
+    document.querySelectorAll('.tabs button').forEach((t) => t.classList.remove('active'));
     byId('tab-admin').classList.add('active');
     renderSub(activeSub);
   }
@@ -488,9 +521,7 @@
   }
 
   byId('tab-admin').addEventListener('click', showAdmin);
-  byId('tab-booster').addEventListener('click', hideAdmin);
-  byId('tab-succes').addEventListener('click', hideAdmin);
-  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', hideAdmin));
+  document.querySelectorAll('.tabs button:not(#tab-admin)').forEach((t) => t.addEventListener('click', hideAdmin));
   document.querySelectorAll('#admin .a-subtabs button').forEach((b) => {
     b.addEventListener('click', () => renderSub(b.dataset.sub));
   });

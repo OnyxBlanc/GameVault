@@ -39,6 +39,7 @@ try {
         'player_clear_succes',
         'player_succes_set',
         'game_rarity',
+        'game_min_price',
         'game_delete',
         'settings_save',
     ];
@@ -286,13 +287,14 @@ try {
             $q = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 100);
             $where = $q !== '' ? 'WHERE titre LIKE ?' : '';
             $params = $q !== '' ? [addcslashes($q, '%_\\') . '%'] : [];
-            $st = $pdo->prepare('SELECT id, titre, date_sortie, rarete FROM jeux ' . $where . ' ORDER BY id DESC LIMIT 40');
+            $st = $pdo->prepare('SELECT id, titre, date_sortie, rarete, prix_min FROM jeux ' . $where . ' ORDER BY id DESC LIMIT 40');
             $st->execute($params);
             $items = array_map(fn($r) => [
                 'id' => (int) $r['id'],
                 'titre' => $r['titre'],
                 'date_sortie' => $r['date_sortie'],
                 'rarete' => $r['rarete'],
+                'prix_min' => $r['prix_min'] !== null ? (int) $r['prix_min'] : null,
             ], $st->fetchAll());
             reply(200, ['items' => $items]);
             break;
@@ -307,6 +309,19 @@ try {
             $pdo->prepare('UPDATE jeux SET rarete = ? WHERE id = ?')->execute([$rarete, $id]);
             logAction($pdo, $adminId, 'game_rarity', 'jeu#' . $id, $rarete);
             reply(200, ['ok' => true]);
+            break;
+
+        case 'game_min_price':
+            $d = body();
+            $id = (int) ($d['id'] ?? 0);
+            $raw = $d['prix_min'] ?? null;
+            if ($id < 1) {
+                reply(422, ['error' => 'invalid_params']);
+            }
+            $val = ($raw === null || $raw === '' || (int) $raw <= 0) ? null : min(10000000, (int) $raw);
+            $pdo->prepare('UPDATE jeux SET prix_min = ? WHERE id = ?')->execute([$val, $id]);
+            logAction($pdo, $adminId, 'game_min_price', 'jeu#' . $id, $val === null ? 'auto (rareté)' : (string) $val);
+            reply(200, ['ok' => true, 'prix_min' => $val]);
             break;
 
         case 'game_delete':
@@ -333,7 +348,16 @@ try {
             $up->execute(['market_enabled', $marketEnabled]);
             $up->execute(['market_fee_pct', $marketFee]);
             $up->execute(['maintenance_mode', $maintenance]);
-            logAction($pdo, $adminId, 'settings_save', 'site', 'market=' . $marketEnabled . ', fee=' . $marketFee . '%, maintenance=' . $maintenance);
+            $minPrices = is_array($d['min_prices'] ?? null) ? $d['min_prices'] : [];
+            $savedMins = [];
+            foreach (RARITIES as $r) {
+                if (array_key_exists($r, $minPrices)) {
+                    $v = max(1, min(10000000, (int) $minPrices[$r]));
+                    $up->execute(['min_price_' . $r, (string) $v]);
+                    $savedMins[] = $r . '=' . $v;
+                }
+            }
+            logAction($pdo, $adminId, 'settings_save', 'site', 'market=' . $marketEnabled . ', fee=' . $marketFee . '%, maintenance=' . $maintenance . ($savedMins ? ', mins: ' . implode(' ', $savedMins) : ''));
             reply(200, ['ok' => true]);
             break;
     }

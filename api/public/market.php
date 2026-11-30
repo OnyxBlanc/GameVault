@@ -6,15 +6,31 @@ require_once __DIR__ . '/constants.php';
 
 function marketConfig(PDO $pdo): array
 {
-    $out = ['enabled' => true, 'fee_pct' => 5];
-    foreach ($pdo->query("SELECT cle, valeur FROM site_settings WHERE cle IN ('market_enabled', 'market_fee_pct')")->fetchAll() as $r) {
+    $out = ['enabled' => true, 'fee_pct' => 5, 'min_prices' => []];
+    foreach ($pdo->query("SELECT cle, valeur FROM site_settings WHERE cle IN ('market_enabled', 'market_fee_pct') OR cle LIKE 'min_price_%'")->fetchAll() as $r) {
         if ($r['cle'] === 'market_enabled') {
             $out['enabled'] = $r['valeur'] !== '0';
         } elseif ($r['cle'] === 'market_fee_pct') {
             $out['fee_pct'] = max(0, min(50, (int) $r['valeur']));
+        } elseif (str_starts_with($r['cle'], 'min_price_')) {
+            $out['min_prices'][substr($r['cle'], 10)] = max(1, (int) $r['valeur']);
         }
     }
     return $out;
+}
+
+function minPriceForGame(PDO $pdo, int $jeuId, array $minPrices): int
+{
+    $st = $pdo->prepare('SELECT rarete, prix_min FROM jeux WHERE id = ?');
+    $st->execute([$jeuId]);
+    $row = $st->fetch();
+    if (!$row) {
+        reply(404, ['error' => 'game_not_found']);
+    }
+    if ($row['prix_min'] !== null && (int) $row['prix_min'] > 0) {
+        return (int) $row['prix_min'];
+    }
+    return $minPrices[$row['rarete']] ?? 1;
 }
 
 function takeCard(PDO $pdo, int $uid, int $jeuId, int $qty): void
@@ -127,7 +143,7 @@ try {
              WHERE ' . implode(' AND ', $where) . ' ORDER BY ' . $order . ' LIMIT 60'
         );
         $st->execute($params);
-        reply(200, ['fee_pct' => $cfg['fee_pct'], 'items' => $st->fetchAll()]);
+        reply(200, ['fee_pct' => $cfg['fee_pct'], 'min_prices' => $cfg['min_prices'], 'items' => $st->fetchAll()]);
     }
 
     if ($action === 'auctions') {
@@ -205,6 +221,10 @@ try {
         $prix = (int) ($d['prix_unitaire'] ?? 0);
         if ($jeuId < 1 || $qty < 1 || $qty > 99 || $prix < 1 || $prix > 10000000) {
             reply(422, ['error' => 'invalid_params']);
+        }
+        $minPrice = minPriceForGame($pdo, $jeuId, $cfg['min_prices']);
+        if ($prix < $minPrice) {
+            reply(422, ['error' => 'price_below_min', 'min' => $minPrice]);
         }
         $pdo->beginTransaction();
         takeCard($pdo, $uid, $jeuId, $qty);
@@ -293,6 +313,10 @@ try {
         $hours = max(1, min(168, (int) ($d['heures'] ?? 24)));
         if ($jeuId < 1 || $prix < 1 || $prix > 10000000) {
             reply(422, ['error' => 'invalid_params']);
+        }
+        $minPrice = minPriceForGame($pdo, $jeuId, $cfg['min_prices']);
+        if ($prix < $minPrice) {
+            reply(422, ['error' => 'price_below_min', 'min' => $minPrice]);
         }
         $pdo->beginTransaction();
         takeCard($pdo, $uid, $jeuId, 1);
