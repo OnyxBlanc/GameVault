@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require __DIR__ . '/bootstrap.php';
+
 const PRICE = 100;
 const COUNT = 5;
 const MAX_FREE = 50;
@@ -16,52 +18,6 @@ const ODDS = [
     ['commun', 629740],
 ];
 
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
-header('X-Content-Type-Options: nosniff');
-
-function reply(int $code, array $data): void
-{
-    http_response_code($code);
-    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    exit;
-}
-
-function db(): PDO
-{
-    $file = __DIR__ . '/config.local.php';
-    if (!is_file($file)) {
-        throw new RuntimeException('Missing database config');
-    }
-    $c = require $file;
-    return new PDO(
-        'mysql:host=' . $c['host'] . ';dbname=' . $c['database'] . ';charset=utf8mb4',
-        $c['user'],
-        $c['password'],
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]
-    );
-}
-
-function userId(): ?int
-{
-    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
-    session_set_cookie_params([
-        'lifetime' => 0,
-        'path' => '/',
-        'secure' => $secure,
-        'httponly' => true,
-        'samesite' => 'Lax',
-    ]);
-    session_name('gv_session');
-    session_start();
-    return isset($_SESSION['uid']) ? (int) $_SESSION['uid'] : null;
-}
-
 function syncFree(PDO $pdo, int $id): ?array
 {
     $st = $pdo->prepare('SELECT pseudo, credits, boosters_gratuits, UNIX_TIMESTAMP(boosters_maj) AS last, UNIX_TIMESTAMP() AS now FROM joueurs WHERE id = ? FOR UPDATE');
@@ -70,8 +26,10 @@ function syncFree(PDO $pdo, int $id): ?array
     if (!$r) {
         return null;
     }
-    $stock = (int) $r['boosters_gratuits'];
-    $last = (int) $r['last'];
+    $origStock = (int) $r['boosters_gratuits'];
+    $origLast = (int) $r['last'];
+    $stock = $origStock;
+    $last = $origLast;
     $now = (int) $r['now'];
     if ($stock >= MAX_FREE) {
         $stock = MAX_FREE;
@@ -83,7 +41,8 @@ function syncFree(PDO $pdo, int $id): ?array
             $last = $stock >= MAX_FREE ? $now : $last + $gain * INTERVAL;
         }
     }
-    return ['pseudo' => $r['pseudo'], 'credits' => (int) $r['credits'], 'free' => $stock, 'last' => $last, 'now' => $now];
+    $dirty = $stock !== $origStock || ($stock < MAX_FREE && $last !== $origLast);
+    return ['pseudo' => $r['pseudo'], 'credits' => (int) $r['credits'], 'free' => $stock, 'last' => $last, 'now' => $now, 'dirty' => $dirty];
 }
 
 function saveState(PDO $pdo, int $id, array $s): void
@@ -123,7 +82,7 @@ function pickFrom(PDO $pdo, string $rarity, array $counts): ?int
         return null;
     }
     $offset = random_int(0, $n - 1);
-    $st = $pdo->prepare("SELECT id FROM jeux WHERE rarete = ? ORDER BY id LIMIT 1 OFFSET $offset");
+    $st = $pdo->prepare('SELECT id FROM jeux WHERE rarete = ? ORDER BY id LIMIT 1 OFFSET ' . $offset);
     $st->execute([$rarity]);
     $id = $st->fetchColumn();
     return $id === false ? null : (int) $id;
@@ -189,10 +148,7 @@ try {
     }
 
     $pdo = db();
-    $id = userId();
-    if ($id === null) {
-        reply(401, ['error' => 'unauthenticated']);
-    }
+    $id = requireUser($pdo);
 
     $pdo->beginTransaction();
     $s = syncFree($pdo, $id);
@@ -202,7 +158,9 @@ try {
     }
 
     if ($action === 'status') {
-        saveState($pdo, $id, $s);
+        if ($s['dirty']) {
+            saveState($pdo, $id, $s);
+        }
         $pdo->commit();
         reply(200, publicState($s));
     }
@@ -211,14 +169,18 @@ try {
     $paid = $n - $freeUsed;
     $cost = $paid * PRICE;
     if ($s['credits'] < $cost) {
-        saveState($pdo, $id, $s);
+        if ($s['dirty']) {
+            saveState($pdo, $id, $s);
+        }
         $pdo->commit();
         reply(402, ['error' => 'insufficient_credits']);
     }
 
     $counts = rarityCounts($pdo);
     if (array_sum($counts) < 1) {
-        saveState($pdo, $id, $s);
+        if ($s['dirty']) {
+            saveState($pdo, $id, $s);
+        }
         $pdo->commit();
         reply(503, ['error' => 'catalogue_empty']);
     }
@@ -231,10 +193,16 @@ try {
         $gameId = drawGame($pdo, $counts);
         $tally[$gameId] = ($tally[$gameId] ?? 0) + 1;
     }
-    $add = $pdo->prepare('INSERT INTO collections (joueur_id, jeu_id, quantite) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE quantite = quantite + ?');
+
+    $rows = [];
+    $params = [];
     foreach ($tally as $gameId => $qty) {
-        $add->execute([$id, $gameId, $qty, $qty]);
+        $rows[] = '(?, ?, ?)';
+        array_push($params, $id, $gameId, $qty);
     }
+    $pdo->prepare('INSERT INTO collections (joueur_id, jeu_id, quantite) VALUES ' . implode(', ', $rows) . ' ON DUPLICATE KEY UPDATE quantite = quantite + VALUES(quantite)')
+        ->execute($params);
+
     saveState($pdo, $id, $s);
     $pdo->commit();
 
