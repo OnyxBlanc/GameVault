@@ -12,12 +12,14 @@
 <link rel='stylesheet' href='./assets/succes.css?v=1'>
 <link rel='stylesheet' href='./assets/admin.css?v=1'>
 <link rel='stylesheet' href='./assets/profile.css?v=1'>
+<link rel='stylesheet' href='./assets/legal.css?v=1'>
 <script src='./assets/app.js?v=4' defer></script>
 <script src='./assets/booster.js?v=6' defer></script>
 <script src='./assets/inspect.js?v=3' defer></script>
 <script src='./assets/succes.js?v=1' defer></script>
 <script src='./assets/admin.js?v=2' defer></script>
 <script src='./assets/profile.js?v=1' defer></script>
+<script src='./assets/legal.js?v=1' defer></script>
 </head>
 <body>
 <header class='top'>
@@ -109,6 +111,45 @@
     <div id='a-body'></div>
   </section>
 </main>
+<footer class='site-footer'>
+  <div class='site-footer-inner'>
+    <span>© 2026 GameVault</span>
+    <nav class='site-footer-links' aria-label='Liens légaux et sources'>
+      <button type='button' id='footer-cookies'>Cookies</button>
+      <button type='button' id='footer-cgu'>CGU</button>
+      <a href='https://github.com/OnyxBlanc/GameVault/blob/main/LICENSE' target='_blank' rel='noopener noreferrer'>Licence AGPL-3.0</a>
+      <span class='site-footer-rawg'>Données jeux : <a href='https://rawg.io/' target='_blank' rel='noopener noreferrer'>RAWG</a></span>
+    </nav>
+  </div>
+</footer>
+<dialog id='dlg-cookies' class='legal-dialog'>
+  <h2>Politique de cookies</h2>
+  <p>GameVault respecte ta vie privée et n'utilise <strong>aucun cookie publicitaire, traceur marketing ou outil d'analyse tiers</strong>.</p>
+  <h3>Cookie strictement nécessaire</h3>
+  <ul>
+    <li><strong><code>gv_session</code></strong> : cookie technique de session indispensable pour te maintenir connecté à ton compte. Il est configuré avec les attributs <code>HttpOnly</code> et <code>SameSite=Lax</code> et expire à la fermeture du navigateur.</li>
+  </ul>
+  <p>Conformément aux recommandations de la CNIL, ce cookie strictement nécessaire au fonctionnement du service est exempté de consentement préalable.</p>
+  <div class='actions'>
+    <button type='button' class='primary' data-close-legal>Fermer</button>
+  </div>
+</dialog>
+<dialog id='dlg-cgu' class='legal-dialog'>
+  <h2>Conditions Générales d'Utilisation (CGU)</h2>
+  <h3>1. Objet du service</h3>
+  <p>GameVault est un site gratuit de collection virtuelle de cartes de jeux vidéo. Les cartes, boosters et crédits sont purement virtuels et n'ont aucune valeur monétaire réelle.</p>
+  <h3>2. Compte utilisateur</h3>
+  <p>L'inscription requiert une adresse email, un pseudo et un mot de passe. Tu es responsable de la confidentialité de tes identifiants et du contenu renseigné sur ton profil (bio, titre, avatar).</p>
+  <h3>3. Règles de conduite et modération</h3>
+  <p>Tout comportement abusif, contenu inapproprié (pseudo, bio, avatar) ou tentative de triche/exploitation du service peut entraîner une suspension temporaire ou un bannissement définitif par l'administration.</p>
+  <h3>4. Données et propriété intellectuelle</h3>
+  <p>Le code source de GameVault est distribué sous licence libre <strong>GNU AGPL-3.0</strong>. Les informations et jaquettes de jeux proviennent de la base communautaire <a href='https://rawg.io/' target='_blank' rel='noopener noreferrer'>RAWG</a> et restent la propriété de leurs ayants droit respectifs.</p>
+  <h3>5. Disponibilité</h3>
+  <p>Le service est fourni « en l'état », sans garantie de disponibilité permanente ni de conservation définitive des données en cas de maintenance ou d'arrêt du projet.</p>
+  <div class='actions'>
+    <button type='button' class='primary' data-close-legal>Fermer</button>
+  </div>
+</dialog>
 <dialog id='auth'>
   <form id='auth-form'>
     <h2 id='auth-title'>Connexion</h2>
