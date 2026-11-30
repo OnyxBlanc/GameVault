@@ -1,35 +1,7 @@
 <?php
 declare(strict_types=1);
 
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
-header('X-Content-Type-Options: nosniff');
-
-function reply(int $code, array $data): void
-{
-    http_response_code($code);
-    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    exit;
-}
-
-function db(): PDO
-{
-    $file = __DIR__ . '/config.local.php';
-    if (!is_file($file)) {
-        throw new RuntimeException('Missing database config');
-    }
-    $c = require $file;
-    return new PDO(
-        'mysql:host=' . $c['host'] . ';dbname=' . $c['database'] . ';charset=utf8mb4',
-        $c['user'],
-        $c['password'],
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]
-    );
-}
+require __DIR__ . '/bootstrap.php';
 
 try {
     if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
@@ -55,13 +27,10 @@ try {
 
     $mine = null;
     if (isset($_COOKIE['gv_session'])) {
-        session_name('gv_session');
-        session_start();
-        $uid = $_SESSION['uid'] ?? null;
-        session_write_close();
+        $uid = sessionUserId();
         if ($uid !== null) {
             $st = $pdo->prepare('SELECT quantite FROM collections WHERE joueur_id = ? AND jeu_id = ?');
-            $st->execute([(int) $uid, $id]);
+            $st->execute([$uid, $id]);
             $value = $st->fetchColumn();
             $mine = $value === false ? 0 : (int) $value;
         }
