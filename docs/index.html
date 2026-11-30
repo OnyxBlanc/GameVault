@@ -13,6 +13,7 @@
 <link rel='stylesheet' href='./assets/admin.css?v=1'>
 <link rel='stylesheet' href='./assets/profile.css?v=1'>
 <link rel='stylesheet' href='./assets/legal.css?v=1'>
+<link rel='stylesheet' href='./assets/market.css?v=1'>
 <script src='./assets/app.js?v=4' defer></script>
 <script src='./assets/booster.js?v=6' defer></script>
 <script src='./assets/inspect.js?v=3' defer></script>
@@ -20,6 +21,7 @@
 <script src='./assets/admin.js?v=2' defer></script>
 <script src='./assets/profile.js?v=1' defer></script>
 <script src='./assets/legal.js?v=1' defer></script>
+<script src='./assets/market.js?v=1' defer></script>
 </head>
 <body>
 <header class='top'>
@@ -31,6 +33,7 @@
     <button type='button' class='tab active' data-view='catalogue'>Catalogue</button>
     <button type='button' class='tab' data-view='collection'>Ma collection</button>
     <button type='button' id='tab-booster'>Boosters</button>
+    <button type='button' id='tab-market'>Marché</button>
     <button type='button' id='tab-succes'>Succès</button>
     <button type='button' id='tab-profile'>Profil</button>
     <button type='button' id='tab-admin' hidden>Admin</button>
@@ -82,6 +85,26 @@
     <p id='b-msg' role='status'></p>
     <p id='b-summary' role='status'></p>
     <div id='b-result' class='grid'></div>
+  </section>
+  <section id='market' hidden>
+    <div class='m-head'>
+      <div>
+        <p class='m-kicker'>HÔTEL DES VENTES · 市場</p>
+        <div class='m-title-row'>
+          <h2>Le marché</h2>
+          <div class='m-pill'><span>Cartes</span></div>
+        </div>
+      </div>
+    </div>
+    <div class='m-subtabs' role='tablist'>
+      <button type='button' data-sub='buy' class='active'>Acheter</button>
+      <button type='button' data-sub='sell'>Vendre</button>
+      <button type='button' data-sub='auctions'>Enchères</button>
+      <button type='button' data-sub='trades'>Échanges</button>
+      <button type='button' data-sub='activity'>Mon activité</button>
+    </div>
+    <p id='m-msg' class='m-msg' role='status'></p>
+    <div id='m-body'></div>
   </section>
   <section id='succes' hidden>
     <div class='s-head'>
