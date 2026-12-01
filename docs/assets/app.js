@@ -215,6 +215,14 @@ function setView(view) {
   }
   state.view = view;
   state.page = 1;
+  const dupOpt = $('#sort-doublons');
+  if (dupOpt) {
+    dupOpt.hidden = view !== 'collection';
+  }
+  if (view !== 'collection' && state.sort === 'doublons_desc') {
+    state.sort = 'nom_asc';
+    $('#sort').value = 'nom_asc';
+  }
   document.querySelectorAll('.tab').forEach((tab) => {
     tab.classList.toggle('active', tab.dataset.view === view);
   });

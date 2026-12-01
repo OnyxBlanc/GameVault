@@ -150,7 +150,7 @@ function withGenres(array $row): array
     return $row;
 }
 
-function orderSql(string $sort): string
+function orderSql(string $sort, bool $owned = false): string
 {
     switch ($sort) {
         case 'nom_desc':
@@ -159,6 +159,8 @@ function orderSql(string $sort): string
             return 'j.rarete_ord DESC, j.titre, j.id';
         case 'rarete_asc':
             return 'j.rarete_ord, j.titre, j.id';
+        case 'doublons_desc':
+            return $owned ? 'c.quantite DESC, j.titre, j.id' : 'j.titre, j.id';
         default:
             return 'j.titre, j.id';
     }
@@ -187,7 +189,7 @@ function listGames(PDO $pdo, string $q, int $genre, int $page, ?int $owner, stri
 
     $offset = ($page - 1) * $per;
     $qty = $owner !== null ? ', c.quantite' : '';
-    $order = orderSql($sort);
+    $order = orderSql($sort, $owner !== null);
     $sql = 'SELECT j.id, j.titre, j.date_sortie, j.image_url, j.rarete' . $qty . ', ' . genresSql() . " AS genres FROM jeux j $join $sqlWhere ORDER BY $order LIMIT $per OFFSET $offset";
     $st = $pdo->prepare($sql);
     $st->execute($params);
