@@ -10,3 +10,4 @@
 .stats p{margin:0}
 .stats .big{font-size:2.4rem;font-weight:800;color:var(--rc);line-height:1.1}
 #in-hint{color:var(--muted);text-align:center;font-size:.85rem;margin:.6rem 0 0}
+@media (max-width:420px){#inspect{padding:.75rem;width:94vw}#in-stage .flip{max-width:100%}.stats .big{font-size:2rem}}

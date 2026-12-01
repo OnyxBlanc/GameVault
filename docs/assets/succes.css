@@ -19,3 +19,5 @@
 .s-state{font-size:.82rem;font-weight:700;color:var(--muted)}
 .s-card.done .s-state{color:#4ade80}
 .s-card button.primary{padding:.42rem .95rem;font-size:.86rem}
+.s-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr))}
+@media (max-width:640px){.s-head{padding:1rem}.s-head h2{font-size:1.25rem}.s-foot{flex-wrap:wrap}}

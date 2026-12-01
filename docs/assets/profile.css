@@ -85,3 +85,4 @@
   .p-showcase.style-projecteur { grid-template-columns: repeat(2, 1fr); }
   .p-showcase.style-projecteur .card:first-child { grid-row: span 1; }
 }
+@media (max-width:420px){#profile{padding-left:.6rem;padding-right:.6rem}}

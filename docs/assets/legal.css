@@ -99,3 +99,4 @@
   display: flex;
   justify-content: flex-end;
 }
+@media (max-width:640px){.legal-dialog{max-width:100%;width:calc(100% - 1rem);max-height:90vh;overflow-y:auto}}

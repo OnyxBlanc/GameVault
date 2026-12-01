@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/tirage.php';
 
 const PRICE = 100;
 const COUNT = 5;
@@ -66,26 +67,13 @@ function publicState(array $s): array
     ];
 }
 
-function rarityCounts(PDO $pdo): array
-{
-    $out = [];
-    foreach ($pdo->query('SELECT rarete, COUNT(*) AS n FROM jeux GROUP BY rarete')->fetchAll() as $row) {
-        $out[$row['rarete']] = (int) $row['n'];
-    }
-    return $out;
-}
-
 function pickFrom(PDO $pdo, string $rarity, array $counts): ?int
 {
     $n = $counts[$rarity] ?? 0;
     if ($n < 1) {
         return null;
     }
-    $offset = random_int(0, $n - 1);
-    $st = $pdo->prepare('SELECT id FROM jeux WHERE rarete = ? ORDER BY id LIMIT 1 OFFSET ' . $offset);
-    $st->execute([$rarity]);
-    $id = $st->fetchColumn();
-    return $id === false ? null : (int) $id;
+    return gameAtRank($pdo, $rarity, random_int(1, $n));
 }
 
 function drawGame(PDO $pdo, array $counts): int

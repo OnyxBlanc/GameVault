@@ -18,3 +18,5 @@ SELECT rarete, COUNT(*) AS nb_jeux
 FROM jeux
 GROUP BY rarete
 ORDER BY FIELD(rarete, 'ethere', 'mythique', 'legendaire', 'epique', 'rare', 'peu_commun', 'commun');
+
+-- IMPORTANT : après ce script, relancer repartir_rangs.sql (les rangs de tirage dépendent des raretés).

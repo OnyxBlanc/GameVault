@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/tirage.php';
+
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -52,7 +54,44 @@ function startSession(): void
 function currentUserId(): ?int
 {
     startSession();
-    return isset($_SESSION['uid']) ? (int) $_SESSION['uid'] : null;
+    $uid = isset($_SESSION['uid']) ? (int) $_SESSION['uid'] : null;
+    session_write_close(); // libère le verrou de session (requêtes parallèles)
+    return $uid;
+}
+
+function authKey(string $pseudo): string
+{
+    return hash('sha256', 'login:' . mb_strtolower($pseudo));
+}
+
+function tooManyAttempts(PDO $pdo, string $key): bool
+{
+    try {
+        $st = $pdo->prepare('SELECT COUNT(*) FROM auth_attempts WHERE cle = ? AND cree_le > (NOW() - INTERVAL 15 MINUTE)');
+        $st->execute([$key]);
+        return (int) $st->fetchColumn() >= 10;
+    } catch (Throwable $e) {
+        return false; // table absente : on ne bloque pas
+    }
+}
+
+function recordAttempt(PDO $pdo, string $key): void
+{
+    try {
+        $pdo->prepare('INSERT INTO auth_attempts (cle) VALUES (?)')->execute([$key]);
+        if (random_int(1, 50) === 1) {
+            $pdo->exec('DELETE FROM auth_attempts WHERE cree_le < (NOW() - INTERVAL 1 DAY)');
+        }
+    } catch (Throwable $e) {
+    }
+}
+
+function clearAttempts(PDO $pdo, string $key): void
+{
+    try {
+        $pdo->prepare('DELETE FROM auth_attempts WHERE cle = ?')->execute([$key]);
+    } catch (Throwable $e) {
+    }
 }
 
 function requireUser(): int
@@ -113,14 +152,13 @@ function withGenres(array $row): array
 
 function orderSql(string $sort): string
 {
-    $rank = "FIELD(j.rarete, 'commun', 'peu_commun', 'rare', 'epique', 'legendaire', 'mythique', 'ethere')";
     switch ($sort) {
         case 'nom_desc':
             return 'j.titre DESC, j.id';
         case 'rarete_desc':
-            return "$rank DESC, j.titre, j.id";
+            return 'j.rarete_ord DESC, j.titre, j.id';
         case 'rarete_asc':
-            return "$rank, j.titre, j.id";
+            return 'j.rarete_ord, j.titre, j.id';
         default:
             return 'j.titre, j.id';
     }
@@ -205,7 +243,7 @@ try {
             header('Cache-Control: private, max-age=60');
             $q = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 100);
             $genre = (int) ($_GET['genre'] ?? 0);
-            $page = min(100000, max(1, (int) ($_GET['page'] ?? 1)));
+            $page = min(10000, max(1, (int) ($_GET['page'] ?? 1)));
             $sort = is_string($_GET['sort'] ?? null) ? $_GET['sort'] : '';
             reply(200, listGames($pdo, $q, $genre, $page, null, $sort));
             break;
@@ -214,7 +252,9 @@ try {
             $id = currentUserId();
             $user = $id === null ? null : userPayload($pdo, $id);
             if ($id !== null && $user === null) {
+                startSession();
                 $_SESSION = [];
+                session_destroy();
             }
             reply(200, ['user' => $user]);
             break;
@@ -223,7 +263,7 @@ try {
             $id = requireUser();
             $q = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 100);
             $genre = (int) ($_GET['genre'] ?? 0);
-            $page = min(100000, max(1, (int) ($_GET['page'] ?? 1)));
+            $page = min(10000, max(1, (int) ($_GET['page'] ?? 1)));
             $sort = is_string($_GET['sort'] ?? null) ? $_GET['sort'] : '';
             reply(200, listGames($pdo, $q, $genre, $page, $id, $sort));
             break;
@@ -263,12 +303,18 @@ try {
             $d = body();
             $pseudo = is_string($d['pseudo'] ?? null) ? trim($d['pseudo']) : '';
             $password = is_string($d['password'] ?? null) ? $d['password'] : '';
+            $key = authKey($pseudo);
+            if (tooManyAttempts($pdo, $key)) {
+                reply(429, ['error' => 'too_many_attempts']);
+            }
             $st = $pdo->prepare('SELECT id, password_hash, banned, timeout_until, ban_reason, (timeout_until IS NOT NULL AND timeout_until > NOW()) AS in_timeout FROM joueurs WHERE pseudo = ?');
             $st->execute([$pseudo]);
             $row = $st->fetch();
             if (!$row || !password_verify($password, $row['password_hash'])) {
+                recordAttempt($pdo, $key);
                 reply(401, ['error' => 'invalid_credentials']);
             }
+            clearAttempts($pdo, $key);
             if ((int) $row['banned'] === 1) {
                 reply(403, ['error' => 'banned', 'reason' => $row['ban_reason']]);
             }
@@ -302,15 +348,19 @@ try {
                 $pdo->rollBack();
                 reply(409, ['error' => 'already_claimed']);
             }
-            $total = (int) $pdo->query('SELECT COUNT(*) FROM jeux')->fetchColumn();
-            if ($total < 1) {
+            $counts = rarityCounts($pdo);
+            if (array_sum($counts) < 1) {
                 $pdo->rollBack();
                 reply(503, ['error' => 'catalogue_empty']);
             }
             $ids = [];
             for ($i = 0; $i < 5; $i++) {
-                $offset = random_int(0, $total - 1);
-                $ids[] = (int) $pdo->query("SELECT id FROM jeux ORDER BY id LIMIT 1 OFFSET $offset")->fetchColumn();
+                $gameId = randomGameAny($pdo, $counts);
+                if ($gameId === null) {
+                    $pdo->rollBack();
+                    reply(503, ['error' => 'catalogue_empty']);
+                }
+                $ids[] = $gameId;
             }
             $add = $pdo->prepare('INSERT INTO collections (joueur_id, jeu_id, quantite) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE quantite = quantite + 1');
             foreach ($ids as $gameId) {

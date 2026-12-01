@@ -10,3 +10,14 @@ Importer `schema.sql` dans une base MySQL/MariaDB de test sélectionnée dans ph
 - Le PHP renvoie les valeurs confirmées par la base pour que le front puisse actualiser la collection et le solde sans recharger la page ni interroger le serveur en boucle.
 
 Le workflow FTPS est documenté dans le README principal. Les annonces du marché et les routes PHP métier restent à implémenter.
+
+## Performance (210 000 jeux)
+
+Ordre à respecter à chaque mise à jour contenant du SQL : **SQL d'abord, déploiement ensuite**.
+
+1. `migration_perf2.sql` (une seule fois) : colonnes `rang` et `rarete_ord`, index, table `auth_attempts`.
+2. `repartir_rangs.sql` : remplit `rang` (à relancer après un import ou `repartir_raretes.sql`).
+3. Lancer le workflow de déploiement.
+
+Si `repartir_rangs.sql` dépasse le temps d'exécution de phpMyAdmin, découper avec
+`WHERE j.id BETWEEN 1 AND 50000`, puis `50001 AND 100000`, etc. en gardant la sous-requête complète.

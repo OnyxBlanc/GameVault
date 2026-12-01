@@ -40,12 +40,18 @@ database/mysql/
    - `database/mysql/migration_succes.sql`
    - `database/mysql/migration_admin.sql`
    - `database/mysql/migration_profil.sql`
+   - `database/mysql/migration_market.sql`, `migration_market_min_price.sql`, `migration_booster.sql`, `migration_rarete.sql`, `migration_perf.sql`
+   - `database/mysql/migration_perf2.sql` puis `database/mysql/repartir_rangs.sql` (performance sur ~210 000 jeux)
 3. Promouvoir un compte en administrateur :
    ```sql
    UPDATE joueurs SET is_admin = 1 WHERE pseudo = 'TonPseudo';
    ```
 
 ## Déploiement sur InfinityFree
+
+**Ordre à respecter : SQL d'abord, déploiement ensuite.** Le workflow ne touche pas à la base.
+
+Le fichier `api/public/config.local.php` n'est jamais déployé (secret) : crée-le une fois à la main dans `/htdocs/api/` sur InfinityFree (hôte `sqlXXX.infinityfree.com`, pas `localhost`). Le déploiement ne le supprime pas.
 
 Le déploiement s'effectue via l'action GitHub **Déployer GameVault sur InfinityFree** (FTPS). Après chaque mise à jour incluant une migration SQL, exécuter d'abord le script SQL correspondant dans phpMyAdmin puis lancer le workflow de déploiement.
 

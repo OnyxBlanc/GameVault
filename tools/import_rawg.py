@@ -109,6 +109,8 @@ def main():
         lines.append('INSERT IGNORE INTO jeu_genres (jeu_id, genre_id) SELECT j.id, g.id FROM (' + ' UNION ALL '.join(links[i:i + 200]) +
                      ") AS m JOIN jeux j ON j.source='rawg' AND j.id_source=m.code JOIN genres g ON g.nom=m.genre;")
 
+    lines.append('UPDATE jeux j JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY rarete ORDER BY id) AS rn FROM jeux) x ON x.id = j.id SET j.rang = x.rn;')
+
     with open(out, 'w', encoding='utf-8') as handle:
         handle.write('\n'.join(lines) + '\n')
     print(len(games), 'jeux ecrits dans', out)

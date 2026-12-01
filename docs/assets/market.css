@@ -211,3 +211,15 @@
   gap: 1rem;
   flex-wrap: wrap;
 }
+
+@media (max-width: 640px) {
+  #market { padding: 1rem .75rem 2.5rem; }
+  .m-title-row h2 { font-size: 1.6rem; }
+  .m-subtabs { gap: 1rem; }
+  .m-toolbar input, .m-toolbar select { flex: 1 1 100%; }
+  .m-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .7rem; }
+  .m-form { max-width: 100%; padding: 1rem; }
+  .m-row { flex-direction: column; align-items: stretch; }
+  .m-actions { flex-wrap: wrap; }
+  .m-actions input { width: 100%; }
+}

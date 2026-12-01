@@ -59,3 +59,5 @@ dialog input{display:block;width:100%;margin-top:.25rem;color:var(--text)}
 .actions{display:flex;flex-wrap:wrap;gap:.55rem;margin-top:1rem}
 .error{color:#fca5a5;min-height:1.5rem;margin:.5rem 0 0}
 @media (max-width:640px){.pseudo{display:none}.top{padding:.5rem 1rem}.tabs button{padding:.8rem .6rem}}
+@media (max-width:640px){main{padding:1.25rem .85rem 2.5rem}.grid{grid-template-columns:repeat(auto-fill,minmax(9.2rem,1fr));gap:.8rem}.toolbar input,.toolbar select{flex:1 1 100%}.tabs{width:100%;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}.tabs button{white-space:nowrap}.pager{gap:.6rem}button,select,input{min-height:2.5rem}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

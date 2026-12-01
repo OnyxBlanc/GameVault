@@ -4,6 +4,32 @@ declare(strict_types=1);
 require __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/constants.php';
 
+/** Sort un jeu de sa rareté en comblant son rang par le dernier jeu de la rareté (rangs contigus). */
+function rangDetach(PDO $pdo, int $id): void
+{
+    $st = $pdo->prepare('SELECT rarete, rang FROM jeux WHERE id = ? FOR UPDATE');
+    $st->execute([$id]);
+    $g = $st->fetch();
+    if (!$g || $g['rang'] === null) {
+        return;
+    }
+    $st = $pdo->prepare('SELECT id, rang FROM jeux WHERE rarete = ? AND rang IS NOT NULL ORDER BY rang DESC LIMIT 1 FOR UPDATE');
+    $st->execute([$g['rarete']]);
+    $last = $st->fetch();
+    if ($last && (int) $last['id'] !== $id) {
+        $pdo->prepare('UPDATE jeux SET rang = ? WHERE id = ?')->execute([$g['rang'], $last['id']]);
+    }
+}
+
+/** Place un jeu en fin de la rareté donnée. */
+function rangAttach(PDO $pdo, int $id, string $rarete): void
+{
+    $st = $pdo->prepare('SELECT COALESCE(MAX(rang), 0) FROM jeux WHERE rarete = ? AND id <> ?');
+    $st->execute([$rarete, $id]);
+    $next = (int) $st->fetchColumn() + 1;
+    $pdo->prepare('UPDATE jeux SET rarete = ?, rang = ? WHERE id = ?')->execute([$rarete, $next, $id]);
+}
+
 function requireAdmin(PDO $pdo): int
 {
     $uid = sessionUserId();
@@ -306,7 +332,10 @@ try {
             if ($id < 1 || !in_array($rarete, RARITIES, true)) {
                 reply(422, ['error' => 'invalid_params']);
             }
-            $pdo->prepare('UPDATE jeux SET rarete = ? WHERE id = ?')->execute([$rarete, $id]);
+            $pdo->beginTransaction();
+            rangDetach($pdo, $id);
+            rangAttach($pdo, $id, $rarete);
+            $pdo->commit();
             logAction($pdo, $adminId, 'game_rarity', 'jeu#' . $id, $rarete);
             reply(200, ['ok' => true]);
             break;
@@ -331,6 +360,7 @@ try {
                 reply(422, ['error' => 'invalid_params']);
             }
             $pdo->beginTransaction();
+            rangDetach($pdo, $id);
             $pdo->prepare('DELETE FROM collections WHERE jeu_id = ?')->execute([$id]);
             $pdo->prepare('DELETE FROM jeu_genres WHERE jeu_id = ?')->execute([$id]);
             $pdo->prepare('DELETE FROM jeux WHERE id = ?')->execute([$id]);

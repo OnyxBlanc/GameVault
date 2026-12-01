@@ -3,6 +3,7 @@
 const API = 'api/index.php';
 const MESSAGES = {
   invalid_credentials: 'Pseudo ou mot de passe incorrect.',
+  too_many_attempts: 'Trop de tentatives. Réessaie dans 15 minutes.',
   pseudo_taken: 'Ce pseudo est déjà pris.',
   email_taken: 'Cet email est déjà utilisé.',
   invalid_email: 'Adresse email invalide.',
