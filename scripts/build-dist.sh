@@ -8,9 +8,21 @@ mkdir -p dist/api dist/assets
 # Front
 cp docs/index.html dist/
 cp docs/assets/* dist/assets/
-cp docs/.htaccess dist/.htaccess
 
-# API : tous les fichiers PHP publics sauf le modèle de config
+cat > dist/.htaccess <<'EOF'
+Options -Indexes
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml
+</IfModule>
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/css "access plus 30 days"
+  ExpiresByType application/javascript "access plus 30 days"
+  ExpiresByType text/javascript "access plus 30 days"
+</IfModule>
+EOF
+
+# API : tous les PHP publics sauf le modèle de config
 for f in api/public/*.php; do
   case "$(basename "$f")" in
     config.example.php) continue ;;
@@ -18,14 +30,21 @@ for f in api/public/*.php; do
   php -l "$f"
   cp "$f" dist/api/
 done
-cp api/public/.htaccess dist/api/.htaccess
 
-# Cache-busting automatique : ?v=<hash du commit> (plus de numéros à incrémenter à la main)
+cat > dist/api/.htaccess <<'EOF'
+<FilesMatch "^(config\.local|bootstrap|constants|tirage)\.php$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+</FilesMatch>
+Options -Indexes
+EOF
+
+# Cache-busting automatique
 VERSION="${GITHUB_SHA:-$(date +%s)}"
 VERSION="${VERSION:0:8}"
 sed -i -E "s/\?v=[A-Za-z0-9]+/?v=${VERSION}/g" dist/index.html
 
-# Sécurité : aucun secret ne doit partir en production
 if [ -e dist/api/config.local.php ]; then
   echo "config.local.php ne doit pas être déployé" >&2
   exit 1
