@@ -79,6 +79,85 @@
     byId('m-msg').textContent = text || '';
   }
 
+  function createCardPicker({ label, action, name, required = false, emptyLabel = '— Aucune carte —', sortOptions }) {
+    const wrap = el('label', '', label);
+    const controls = el('div', 'm-toolbar');
+    controls.style.marginBottom = '.25rem';
+
+    const search = el('input');
+    search.type = 'search';
+    search.placeholder = 'Filtrer par nom…';
+
+    const sortSel = el('select');
+    (sortOptions || [
+      ['doublons_desc', 'Doublons en premier'],
+      ['rarete_desc', 'Rareté : plus rare'],
+      ['rarete_asc', 'Rareté : plus commune'],
+      ['nom_asc', 'Nom A → Z']
+    ]).forEach(([v, t]) => {
+      const o = el('option', '', t);
+      o.value = v;
+      sortSel.append(o);
+    });
+
+    const select = el('select');
+    select.name = name;
+    if (required) select.required = true;
+
+    controls.append(search, sortSel);
+    wrap.append(controls, select);
+
+    let timer;
+    async function load() {
+      const prev = select.value;
+      select.replaceChildren();
+      const loadingOpt = el('option', '', 'Chargement…');
+      loadingOpt.value = '';
+      select.append(loadingOpt);
+      try {
+        const data = await call(action, 'GET', null, {
+          page: 1,
+          q: search.value.trim(),
+          sort: sortSel.value
+        }, COLLECTION_ENDPOINT);
+        select.replaceChildren();
+        if (!required) {
+          const empty = el('option', '', emptyLabel);
+          empty.value = '';
+          select.append(empty);
+        } else if (!data.items.length) {
+          const none = el('option', '', 'Aucune carte trouvée');
+          none.value = '';
+          select.append(none);
+        }
+        data.items.forEach((it) => {
+          const o = el('option');
+          o.value = String(it.id);
+          const qty = it.quantite ? ` · ×${it.quantite}${it.quantite > 1 ? ' (Doublon)' : ''}` : '';
+          o.textContent = `${it.titre} (${RARETES[it.rarete] || it.rarete})${qty}`;
+          select.append(o);
+        });
+        if (prev && [...select.options].some((o) => o.value === prev)) {
+          select.value = prev;
+        }
+      } catch (err) {
+        select.replaceChildren();
+        const errOpt = el('option', '', err.message);
+        errOpt.value = '';
+        select.append(errOpt);
+      }
+    }
+
+    search.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(load, 250);
+    });
+    sortSel.addEventListener('change', load);
+    load();
+
+    return { wrap, reload: load };
+  }
+
   async function renderBuy(body) {
     const bar = el('div', 'm-toolbar');
     const qInput = el('input');
@@ -303,11 +382,35 @@
   async function renderAuctions(body) {
     const form = el('form', 'm-form');
     form.style.marginBottom = '1.25rem';
-    form.innerHTML =
-      "<label>ID du jeu à mettre aux enchères<input name='jeu_id' type='number' min='1' required></label>" +
-      "<label>Prix de départ (crédits)<input name='prix_depart' type='number' min='1' required></label>" +
-      "<label>Durée (heures, 1 à 168)<input name='heures' type='number' min='1' max='168' value='24' required></label>" +
-      "<button type='submit' class='primary'>Créer une enchère</button>";
+    const picker = createCardPicker({
+      label: 'Carte à mettre aux enchères (ta collection)',
+      action: 'collection',
+      name: 'jeu_id',
+      required: true
+    });
+    const priceLbl = el('label', '', 'Prix de départ (crédits)');
+    const priceInp = el('input');
+    priceInp.name = 'prix_depart';
+    priceInp.type = 'number';
+    priceInp.min = '1';
+    priceInp.required = true;
+    priceLbl.append(priceInp);
+
+    const hoursLbl = el('label', '', 'Durée (heures, 1 à 168)');
+    const hoursInp = el('input');
+    hoursInp.name = 'heures';
+    hoursInp.type = 'number';
+    hoursInp.min = '1';
+    hoursInp.max = '168';
+    hoursInp.value = '24';
+    hoursInp.required = true;
+    hoursLbl.append(hoursInp);
+
+    const submitBtn = el('button', 'primary', 'Créer une enchère');
+    submitBtn.type = 'submit';
+
+    form.append(picker.wrap, priceLbl, hoursLbl, submitBtn);
+
     const grid = el('div', 'm-grid');
     body.replaceChildren(form, grid);
 
@@ -372,9 +475,9 @@
           prix_depart: Number(fd.get('prix_depart')),
           heures: Number(fd.get('heures'))
         });
-        form.reset();
+        priceInp.value = '';
         setMsg('Enchère créée !');
-        await refresh();
+        await Promise.all([refresh(), picker.reload()]);
       } catch (err) {
         setMsg(err.message);
       }
@@ -387,13 +490,58 @@
   async function renderTrades(body) {
     const form = el('form', 'm-form');
     form.style.marginBottom = '1.25rem';
-    form.innerHTML =
-      "<label>Pseudo du joueur<input name='destinataire' type='text' required maxlength='32'></label>" +
-      "<label>ID jeu offert (optionnel)<input name='offer_id' type='number' min='1'></label>" +
-      "<label>Crédits offerts<input name='credits_offerts' type='number' min='0' value='0'></label>" +
-      "<label>ID jeu demandé (optionnel)<input name='request_id' type='number' min='1'></label>" +
-      "<label>Crédits demandés<input name='credits_demandes' type='number' min='0' value='0'></label>" +
-      "<button type='submit' class='primary'>Proposer l’échange</button>";
+
+    const destLbl = el('label', '', 'Pseudo du joueur');
+    const destInp = el('input');
+    destInp.name = 'destinataire';
+    destInp.type = 'text';
+    destInp.required = true;
+    destInp.maxLength = 32;
+    destLbl.append(destInp);
+
+    const offerPicker = createCardPicker({
+      label: 'Carte offerte (optionnel — ta collection)',
+      action: 'collection',
+      name: 'offer_id',
+      required: false,
+      emptyLabel: '— Aucune carte offerte —'
+    });
+
+    const credOffLbl = el('label', '', 'Crédits offerts');
+    const credOffInp = el('input');
+    credOffInp.name = 'credits_offerts';
+    credOffInp.type = 'number';
+    credOffInp.min = '0';
+    credOffInp.value = '0';
+    credOffLbl.append(credOffInp);
+
+    const reqPicker = createCardPicker({
+      label: 'Carte demandée (optionnel — catalogue)',
+      action: 'catalogue',
+      name: 'request_id',
+      required: false,
+      emptyLabel: '— Aucune carte demandée —',
+      sortOptions: [
+        ['rarete_desc', 'Rareté : plus rare'],
+        ['rarete_asc', 'Rareté : plus commune'],
+        ['nom_asc', 'Nom A → Z'],
+        ['nom_desc', 'Nom Z → A']
+      ]
+    });
+
+    const credReqLbl = el('label', '', 'Crédits demandés');
+    const credReqInp = el('input');
+    credReqInp.name = 'credits_demandes';
+    credReqInp.type = 'number';
+    credReqInp.min = '0';
+    credReqInp.value = '0';
+    credReqLbl.append(credReqInp);
+
+    const submitBtn = el('button', 'primary', 'Proposer l’échange');
+    submitBtn.type = 'submit';
+
+    form.append(destLbl, offerPicker.wrap, credOffLbl, reqPicker.wrap, credReqLbl, submitBtn);
+
     const list = el('div', 'm-list');
     body.replaceChildren(form, list);
 
@@ -456,9 +604,11 @@
           credits_offerts: Number(fd.get('credits_offerts') || 0),
           credits_demandes: Number(fd.get('credits_demandes') || 0)
         });
-        form.reset();
+        destInp.value = '';
+        credOffInp.value = '0';
+        credReqInp.value = '0';
         setMsg('Proposition envoyée !');
-        await refresh();
+        await Promise.all([refresh(), offerPicker.reload()]);
       } catch (err) {
         setMsg(err.message);
       }
