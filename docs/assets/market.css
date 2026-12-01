@@ -33,7 +33,7 @@
   margin: 0;
   font-size: 2.2rem;
   line-height: 1.05;
-  color: #f3f1ea;
+  color: var(--text);
 }
 
 .m-pill {
@@ -60,13 +60,19 @@
   border-bottom: 1px solid rgba(255, 255, 255, .1);
   margin-bottom: 1.25rem;
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.m-subtabs::-webkit-scrollbar {
+  display: none;
 }
 
 .m-subtabs button {
   background: none;
   border: 0;
   border-bottom: 2px solid transparent;
-  color: #9b9ba8;
+  border-radius: 0;
+  color: var(--muted);
   padding: .75rem .15rem;
   font-size: .95rem;
   font-weight: 600;
@@ -74,8 +80,10 @@
   white-space: nowrap;
 }
 
-.m-subtabs button:hover {
+.m-subtabs button:hover:not(:disabled) {
   color: #fff;
+  border-bottom-color: rgba(255, 255, 255, .2);
+  transform: none;
 }
 
 .m-subtabs button.active {
@@ -86,7 +94,7 @@
 .m-msg {
   min-height: 1.25rem;
   margin: 0 0 1rem;
-  color: #f5c518;
+  color: var(--accent);
   font-size: .92rem;
 }
 
@@ -99,10 +107,10 @@
 
 .m-toolbar input,
 .m-toolbar select {
-  background: #14141c;
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, .14);
-  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 10px;
   padding: .55rem .8rem;
 }
 
@@ -113,12 +121,19 @@
 }
 
 .m-card {
-  background: #14141c;
-  border: 1px solid rgba(255, 255, 255, .1);
-  border-radius: 12px;
+  background: linear-gradient(180deg, #171826, #10111a);
+  border: 1px solid var(--line);
+  border-radius: 14px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+}
+
+.m-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--accent);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .45);
 }
 
 .m-card img {
@@ -126,6 +141,11 @@
   height: 130px;
   object-fit: cover;
   background: #0b0b12;
+  transition: transform .3s ease;
+}
+
+.m-card:hover img {
+  transform: scale(1.04);
 }
 
 .m-card-body {
@@ -139,18 +159,19 @@
 .m-card-body h3 {
   margin: 0;
   font-size: 1rem;
-  color: #fff;
+  color: var(--text);
 }
 
 .m-meta {
   font-size: .82rem;
-  color: #9b9ba8;
+  color: var(--muted);
 }
 
 .m-price {
   font-size: 1.05rem;
   font-weight: 700;
-  color: #f5c518;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 
 .m-actions {
@@ -162,18 +183,18 @@
 
 .m-actions input {
   width: 90px;
-  background: #0d0d14;
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, .16);
+  background: var(--bg2);
+  color: var(--text);
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: .4rem .55rem;
 }
 
 .m-form {
   max-width: 520px;
-  background: #14141c;
-  border: 1px solid rgba(255, 255, 255, .1);
-  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
   padding: 1.25rem;
   display: grid;
   gap: .85rem;
@@ -188,9 +209,9 @@
 
 .m-form input,
 .m-form select {
-  background: #0d0d14;
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, .15);
+  background: var(--bg2);
+  color: var(--text);
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: .55rem .75rem;
 }
@@ -201,9 +222,9 @@
 }
 
 .m-row {
-  background: #14141c;
-  border: 1px solid rgba(255, 255, 255, .1);
-  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
   padding: .85rem 1rem;
   display: flex;
   align-items: center;
