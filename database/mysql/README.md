@@ -1,23 +1,20 @@
-# GameVault sur InfinityFree
+# Base de données MySQL / MariaDB — GameVault
 
-Importer `schema.sql` dans une base MySQL/MariaDB de test sélectionnée dans phpMyAdmin. Le FTP déploie le site et le PHP, pas la base. Une fiche représente un jeu vidéo, avec sa jaquette en URL.
+Ce dossier contient le schéma unifié de la base de données ainsi que les scripts utilitaires.
 
-## Collection et crédits
+## Fichiers
 
-- Un tirage ajoute un exemplaire à la collection, que le jeu soit nouveau ou déjà possédé. Il ne crédite jamais le joueur.
-- Une revente de doublon au jeu nécessite au moins deux exemplaires. La vente retire un exemplaire et crédite le joueur. Les modalités de rachat restent à définir.
-- Publier une annonce ne donne aucun crédit. Lors d’une vente entre joueurs, le serveur vérifie le stock et le solde, transfère un exemplaire à l’acheteur et transfère les crédits au vendeur, dans une seule transaction. Si le dernier exemplaire peut être vendu, supprimer la ligne de collection au lieu de mettre sa quantité à zéro.
-- Le PHP renvoie les valeurs confirmées par la base pour que le front puisse actualiser la collection et le solde sans recharger la page ni interroger le serveur en boucle.
+- **`schema.sql`** : schéma complet à jour (13 tables applicatives + `auth_attempts`, index de performance, colonne générée `rarete_ord` et paramètres par défaut dans `site_settings`).
+- **`seed.sql`** : jeu de données d'exemple pour tester localement.
+- **`repartir_raretes.sql`** : attribue les raretés sur l'ensemble du catalogue `jeux`.
+- **`repartir_rangs.sql`** : recalcule la colonne `rang` par rareté (indispensable après un import massif de jeux pour les tirages rapides).
 
-Le workflow FTPS est documenté dans le README principal. Les annonces du marché et les routes PHP métier restent à implémenter.
+## Installation sur une base vierge
 
-## Performance (210 000 jeux)
-
-Ordre à respecter à chaque mise à jour contenant du SQL : **SQL d'abord, déploiement ensuite**.
-
-1. `migration_perf2.sql` (une seule fois) : colonnes `rang` et `rarete_ord`, index, table `auth_attempts`.
-2. `repartir_rangs.sql` : remplit `rang` (à relancer après un import ou `repartir_raretes.sql`).
-3. Lancer le workflow de déploiement.
-
-Si `repartir_rangs.sql` dépasse le temps d'exécution de phpMyAdmin, découper avec
-`WHERE j.id BETWEEN 1 AND 50000`, puis `50001 AND 100000`, etc. en gardant la sous-requête complète.
+1. Importer `schema.sql` dans phpMyAdmin.
+2. Importer le catalogue de jeux (ou `seed.sql` pour un test local).
+3. Exécuter `repartir_raretes.sql` puis `repartir_rangs.sql`.
+4. Promouvoir votre compte administrateur :
+   ```sql
+   UPDATE joueurs SET is_admin = 1 WHERE pseudo = 'TonPseudo';
+   ```
