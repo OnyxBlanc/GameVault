@@ -2,6 +2,16 @@
 
 (function () {
   const ENDPOINT = 'api/market.php';
+  const COLLECTION_ENDPOINT = 'api/index.php';
+  const RARETES = {
+    commun: 'Commun',
+    peu_commun: 'Peu commun',
+    rare: 'Rare',
+    epique: 'Épique',
+    legendaire: 'Légendaire',
+    mythique: 'Mythique',
+    ethere: 'Éthéré'
+  };
   const MSG = {
     unauthenticated: 'Connecte-toi pour utiliser le marché.',
     market_disabled: 'Le marché est temporairement fermé.',
@@ -24,16 +34,21 @@
   let activeSub = 'buy';
   let busy = false;
 
-  async function call(action, method, body, query) {
+  async function call(action, method, body, query, endpoint = ENDPOINT) {
     const init = { method, credentials: 'same-origin', headers: {} };
     if (method === 'POST') {
       init.headers['Content-Type'] = 'application/json';
       init.headers['X-Requested-With'] = 'GameVault';
       init.body = JSON.stringify(body || {});
     }
-    let url = ENDPOINT + '?a=' + encodeURIComponent(action);
+    let url = endpoint + '?a=' + encodeURIComponent(action);
     if (query) {
-      url += '&' + new URLSearchParams(query).toString();
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(query)) {
+        if (v !== '' && v !== null && v !== undefined) qs.set(k, String(v));
+      }
+      const str = qs.toString();
+      if (str) url += '&' + str;
     }
     let res;
     try {
@@ -104,7 +119,7 @@
           const cb = el('div', 'm-card-body');
           cb.append(
             el('h3', '', it.titre),
-            el('div', 'm-meta', `${it.rarete} · Stock ${it.quantite} · par ${it.vendeur}`),
+            el('div', 'm-meta', `${RARETES[it.rarete] || it.rarete} · Stock ${it.quantite} · par ${it.vendeur}`),
             el('div', 'm-price', `${it.prix_unitaire} crédits`)
           );
           const act = el('div', 'm-actions');
@@ -138,32 +153,151 @@
     await refresh();
   }
 
-  function renderSell(body) {
-    const form = el('form', 'm-form');
-    form.innerHTML =
-      "<label>ID du jeu (depuis ta collection)<input name='jeu_id' type='number' min='1' required></label>" +
-      "<label>Quantité<input name='quantite' type='number' min='1' max='99' value='1' required></label>" +
-      "<label>Prix unitaire (crédits)<input name='prix_unitaire' type='number' min='1' max='10000000' required></label>" +
-      "<button type='submit' class='primary'>Mettre en vente</button>";
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (busy) return;
-      busy = true;
-      const fd = new FormData(form);
+  async function renderSell(body) {
+    let page = 1;
+    let pages = 1;
+    let timer;
+
+    const bar = el('div', 'm-toolbar');
+    const qInput = el('input');
+    qInput.type = 'search';
+    qInput.placeholder = 'Rechercher dans ma collection…';
+    const sortSel = el('select');
+    [
+      ['doublons_desc', 'Doublons en premier'],
+      ['rarete_desc', 'Rareté : plus rare d’abord'],
+      ['rarete_asc', 'Rareté : plus commune d’abord'],
+      ['nom_asc', 'Nom A → Z']
+    ].forEach(([v, t]) => {
+      const o = el('option', '', t);
+      o.value = v;
+      sortSel.append(o);
+    });
+    bar.append(qInput, sortSel);
+
+    const grid = el('div', 'm-grid');
+    const pager = el('nav', 'pager');
+    const prevBtn = el('button', '', 'Précédent');
+    prevBtn.type = 'button';
+    const pageInfo = el('span', '', '');
+    const nextBtn = el('button', '', 'Suivant');
+    nextBtn.type = 'button';
+    pager.append(prevBtn, pageInfo, nextBtn);
+
+    body.replaceChildren(bar, grid, pager);
+
+    async function refresh() {
+      setMsg('Chargement de ta collection…');
       try {
-        await call('sell', 'POST', {
-          jeu_id: Number(fd.get('jeu_id')),
-          quantite: Number(fd.get('quantite')),
-          prix_unitaire: Number(fd.get('prix_unitaire'))
-        });
-        form.reset();
-        setMsg('Annonce publiée !');
+        const data = await call('collection', 'GET', null, {
+          page,
+          q: qInput.value.trim(),
+          sort: sortSel.value
+        }, COLLECTION_ENDPOINT);
+        pages = data.pages || 1;
+        setMsg(data.items.length ? 'Choisis une carte ci-dessous pour la mettre en vente.' : 'Aucune carte à vendre dans ta collection.');
+        pageInfo.textContent = `Page ${data.page} / ${pages}`;
+        prevBtn.disabled = data.page <= 1;
+        nextBtn.disabled = data.page >= pages;
+
+        grid.replaceChildren(...data.items.map((it) => {
+          const card = el('article', 'm-card');
+          if (it.image_url) {
+            const img = document.createElement('img');
+            img.src = it.image_url;
+            img.alt = it.titre;
+            img.loading = 'lazy';
+            card.append(img);
+          }
+          const cb = el('div', 'm-card-body');
+          const dupTag = it.quantite > 1 ? ' · Doublon' : '';
+          cb.append(
+            el('h3', '', it.titre),
+            el('div', 'm-meta', `${RARETES[it.rarete] || it.rarete} · Possédé ×${it.quantite}${dupTag}`)
+          );
+          const act = el('div', 'm-actions');
+          const qtyInp = el('input');
+          qtyInp.type = 'number';
+          qtyInp.min = '1';
+          qtyInp.max = String(it.quantite);
+          qtyInp.value = '1';
+          qtyInp.title = 'Quantité à vendre';
+          qtyInp.style.width = '64px';
+
+          const priceInp = el('input');
+          priceInp.type = 'number';
+          priceInp.min = '1';
+          priceInp.max = '10000000';
+          priceInp.placeholder = 'Prix (cr.)';
+          priceInp.title = 'Prix unitaire en crédits';
+          priceInp.style.width = '96px';
+
+          const btn = el('button', 'primary', 'Vendre');
+          btn.type = 'button';
+          btn.addEventListener('click', async () => {
+            const qty = Number(qtyInp.value);
+            const price = Number(priceInp.value);
+            if (!qty || qty < 1 || qty > it.quantite) {
+              setMsg('Quantité invalide.');
+              return;
+            }
+            if (!price || price < 1) {
+              setMsg('Indique un prix en crédits.');
+              priceInp.focus();
+              return;
+            }
+            if (busy) return;
+            busy = true;
+            try {
+              await call('sell', 'POST', {
+                jeu_id: Number(it.id),
+                quantite: qty,
+                prix_unitaire: price
+              });
+              setMsg(`Annonce publiée : ${it.titre} (×${qty} à ${price} cr.) !`);
+              await refresh();
+            } catch (err) {
+              setMsg(err.message);
+            }
+            busy = false;
+          });
+
+          act.append(qtyInp, priceInp, btn);
+          cb.append(act);
+          card.append(cb);
+          return card;
+        }));
       } catch (err) {
+        grid.replaceChildren();
         setMsg(err.message);
       }
-      busy = false;
+    }
+
+    qInput.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        page = 1;
+        refresh();
+      }, 300);
     });
-    body.replaceChildren(form);
+    sortSel.addEventListener('change', () => {
+      page = 1;
+      refresh();
+    });
+    prevBtn.addEventListener('click', () => {
+      if (page > 1) {
+        page -= 1;
+        refresh();
+      }
+    });
+    nextBtn.addEventListener('click', () => {
+      if (page < pages) {
+        page += 1;
+        refresh();
+      }
+    });
+
+    await refresh();
   }
 
   async function renderAuctions(body) {
@@ -194,7 +328,7 @@
           const cb = el('div', 'm-card-body');
           cb.append(
             el('h3', '', a.titre),
-            el('div', 'm-meta', `${a.rarete} · par ${a.vendeur}`),
+            el('div', 'm-meta', `${RARETES[a.rarete] || a.rarete} · par ${a.vendeur}`),
             el('div', 'm-price', `Actuel : ${a.prix_actuel} crédits`),
             el('div', 'm-meta', `Fin : ${a.fin_le}` + (a.meilleur_encherisseur ? ` · Mené par ${a.meilleur_encherisseur}` : ''))
           );
@@ -385,7 +519,7 @@
     const body = byId('m-body');
     setMsg('');
     if (sub === 'buy') await renderBuy(body);
-    else if (sub === 'sell') renderSell(body);
+    else if (sub === 'sell') await renderSell(body);
     else if (sub === 'auctions') await renderAuctions(body);
     else if (sub === 'trades') await renderTrades(body);
     else if (sub === 'activity') await renderActivity(body);
