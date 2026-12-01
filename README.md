@@ -9,7 +9,7 @@
 - **Catalogue & Collection :** recherche par titre, filtre par genre, tri alphabétique ou par rareté, inspection détaillée des cartes et gestion des doublons.
 - **Boosters animés :** pack de départ (5 cartes), boosters gratuits qui se rechargent dans le temps + boosters payants en crédits, ouverture par glisser-déchirer, révélation carte par carte et bilan final.
 - **7 niveaux de rareté :** Commun (`62,974 %`), Peu commun (`25 %`), Rare (`10 %`), Épique (`1,5 %`), Légendaire (`0,45 %`), Mythique (`0,075 %`) et Éthéré (`0,001 %`), avec effets holographiques et auras dédiées.
-- **Marché (Hôtel des ventes) :** ventes directes, enchères, échanges entre joueurs, historique des transactions et prix minimums configurables par rareté ou par carte.
+- **Marché :** ventes directes, enchères, échanges entre joueurs, historique des transactions et prix minimums configurables par rareté ou par carte.
 - **Système de succès :** 48 succès répartis sur la collection, les raretés et les genres, avec récompenses en crédits réclamables individuellement ou en un clic.
 - **Profil personnalisé & Vitrine :** inscription par email + pseudo + mot de passe, connexion par pseudo + mot de passe, bio, avatar et cadre d'avatar, titre, style de pseudo, thème de profil, vitrine jusqu'à 7 jeux (mode *Projecteur* ou *Classeur*), confidentialité Public / Privé et lien partageable (`?profil=Pseudo`).
 - **Panel d'administration :** réservé aux comptes `is_admin = 1` — vue d'ensemble, journal des actions (`admin_logs`), gestion des joueurs (crédits, boosters, admin, timeout, ban/déban), gestion détaillée carte par carte des collections et des succès, gestion du catalogue et paramètres du site (maintenance, marché).
