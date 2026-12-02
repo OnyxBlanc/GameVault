@@ -16,6 +16,46 @@ const WK_ODDS = [
     'peu_commun' => 250000,
     'commun' => 629740,
 ];
+const WK_GENRE_MIN = 'rare';
+const WK_DAILY_MIN = 'epique';
+
+/** Probabilité (en %) de tirer une carte précise en un tirage, pour une rareté minimale donnée. */
+function wkPerCard(array $counts, string $min, string $rarete): ?float
+{
+    $tiers = array_keys(WK_ODDS);
+    $minIdx = array_search($min, $tiers, true);
+    $ri = array_search($rarete, $tiers, true);
+    if ($minIdx === false || $ri === false || $ri > $minIdx) {
+        return null;
+    }
+    $total = 0;
+    for ($i = 0; $i <= $minIdx; $i++) {
+        if (((int) ($counts[$tiers[$i]] ?? 0)) > 0) {
+            $total += WK_ODDS[$tiers[$i]];
+        }
+    }
+    $n = (int) ($counts[$rarete] ?? 0);
+    if ($n < 1 || $total < 1) {
+        return null;
+    }
+    return WK_ODDS[$rarete] / $total / $n * 100;
+}
+
+function wkPerBooster(float $perCardPct): float
+{
+    return (1 - (1 - $perCardPct / 100) ** 5) * 100;
+}
+
+function wkGenreCounts(PDO $pdo, int $genreId): array
+{
+    $st = $pdo->prepare('SELECT j.rarete, COUNT(DISTINCT j.id) AS n FROM jeux j JOIN jeu_genres jg ON jg.jeu_id = j.id WHERE jg.genre_id = ? AND j.rang IS NOT NULL GROUP BY j.rarete');
+    $st->execute([$genreId]);
+    $out = [];
+    foreach ($st->fetchAll() as $r) {
+        $out[$r['rarete']] = (int) $r['n'];
+    }
+    return $out;
+}
 
 $pdo = null;
 
@@ -124,12 +164,60 @@ try {
     }
 
     $counts = rarityCounts($pdo);
-    $rangMax = $counts[$game['rarete']] ?? null;
-    $odds = null;
-    $n = (int) ($counts[$game['rarete']] ?? 0);
-    if ($n > 0 && isset(WK_ODDS[$game['rarete']])) {
-        $perCard = WK_ODDS[$game['rarete']] / 1000000 / $n;
-        $odds = round((1 - (1 - $perCard) ** 5) * 100, 4);
+    $rarete = $game['rarete'];
+    $rangMax = $counts[$rarete] ?? null;
+
+    $sources = [];
+    $classic = wkPerCard($counts, 'commun', $rarete);
+    if ($classic !== null) {
+        $sources[] = [
+            'type' => 'classic',
+            'genre' => null,
+            'per_card' => round($classic, 6),
+            'per_booster' => round(wkPerBooster($classic), 4),
+            'today' => false,
+            'next' => null,
+        ];
+    }
+
+    $themeList = [];
+    if ($genres) {
+        $themeList = array_map(fn($r) => (int) $r['id'], $pdo->query('SELECT g.id FROM genres g JOIN jeu_genres jg ON jg.genre_id = g.id GROUP BY g.id, g.nom ORDER BY g.nom')->fetchAll());
+    }
+    foreach ($genres as $g) {
+        $gc = wkGenreCounts($pdo, $g['id']);
+        $perGenre = wkPerCard($gc, WK_GENRE_MIN, $rarete);
+        if ($perGenre !== null) {
+            $sources[] = [
+                'type' => 'genre',
+                'genre' => $g['nom'],
+                'per_card' => round($perGenre, 6),
+                'per_booster' => round(wkPerBooster($perGenre), 4),
+                'today' => false,
+                'next' => null,
+            ];
+        }
+        $perDaily = wkPerCard($gc, WK_DAILY_MIN, $rarete);
+        $idx = array_search($g['id'], $themeList, true);
+        if ($perDaily !== null && $idx !== false && $themeList) {
+            $nb = count($themeList);
+            $next = null;
+            for ($d = 0; $d < 400; $d++) {
+                $ts = strtotime('+' . $d . ' days');
+                if (((int) date('z', $ts)) % $nb === $idx) {
+                    $next = date('Y-m-d', $ts);
+                    break;
+                }
+            }
+            $sources[] = [
+                'type' => 'daily',
+                'genre' => $g['nom'],
+                'per_card' => round($perDaily, 6),
+                'per_booster' => round(wkPerBooster($perDaily), 4),
+                'today' => $next === date('Y-m-d'),
+                'next' => $next,
+            ];
+        }
     }
 
     $similar = [];
@@ -157,7 +245,7 @@ try {
             'date_sortie' => $game['date_sortie'],
             'description' => $game['description'],
             'image_url' => $game['image_url'],
-            'rarete' => $game['rarete'],
+            'rarete' => $rarete,
             'rang' => $game['rang'] !== null ? (int) $game['rang'] : null,
             'rang_max' => $rangMax,
             'prix_min' => $game['prix_min'] !== null ? (int) $game['prix_min'] : null,
@@ -167,7 +255,8 @@ try {
         'total' => (int) $own['total'],
         'mine' => $mine,
         'depuis' => $depuis,
-        'odds_booster' => $odds,
+        'odds_booster' => $classic !== null ? round(wkPerBooster($classic), 4) : null,
+        'sources' => $sources,
         'market' => marketStats($pdo, $id),
         'similar' => $similar,
     ]);

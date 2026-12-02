@@ -21,6 +21,7 @@
   const byId = (id) => document.getElementById(id);
   const fmt = (n) => Number(n).toLocaleString('fr-FR');
   const pad4 = (n) => String(n).padStart(4, '0');
+  const pct = (v) => Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 4 }) + ' %';
 
   function el(tag, cls, text) {
     const n = document.createElement(tag);
@@ -248,6 +249,47 @@
     byId('tab-market').click();
   }
 
+  function sourcesSection(d) {
+    const box = el('section', 'wk-section');
+    box.append(el('p', 'wk-kicker', '05 — Tirage'), el('h2', '', 'Où l’obtenir'));
+    const table = el('table', 'wk-table');
+    const header = el('tr');
+    ['Source', 'Coût', 'Par carte', 'Par booster'].forEach((t) => header.append(el('td', 'wk-empty', t)));
+    table.append(header);
+    d.sources.forEach((s) => {
+      let name;
+      let cost;
+      if (s.type === 'classic') {
+        name = 'Booster classique';
+        cost = 'Gratuit (1 / 5 min) ou 100 cr.';
+      } else if (s.type === 'genre') {
+        name = `Booster ${s.genre}`;
+        cost = '150 cr.';
+      } else {
+        let when = '';
+        if (s.today) when = ' · aujourd’hui';
+        else if (s.next) when = ` · le ${shortDate(s.next)}`;
+        name = `Pack du jour ${s.genre}${when}`;
+        cost = 'Gratuit, 1 par jour';
+      }
+      const tr = el('tr');
+      tr.append(
+        el('td', '', name),
+        el('td', '', cost),
+        el('td', '', `${pct(s.per_card)} (1 sur ${fmt(Math.round(100 / s.per_card))})`),
+        el('td', '', pct(s.per_booster))
+      );
+      table.append(tr);
+    });
+    box.append(table);
+    const hasGenre = d.sources.some((s) => s.type === 'genre');
+    const note = hasGenre
+      ? 'Un booster contient 5 cartes. Les boosters de genre ne donnent que des cartes Rare ou mieux, le pack du jour que des cartes Épique ou mieux.'
+      : 'Un booster contient 5 cartes. Cette carte est trop commune pour apparaître dans les boosters de genre et le pack du jour.';
+    box.append(el('p', 'wk-empty', note));
+    return box;
+  }
+
   function renderDetail(d) {
     const g = d.game;
     const m = d.market;
@@ -358,6 +400,10 @@
       addNav('Même genre', sim);
       main.append(sim);
     }
+
+    const src = sourcesSection(d);
+    addNav('Où l\u2019obtenir', src);
+    main.append(src);
 
     const aside = el('aside', 'wk-aside');
     aside.append(renderCard(Object.assign({}, g, { quantite: d.mine || 0 })));
