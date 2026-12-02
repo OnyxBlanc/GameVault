@@ -233,6 +233,115 @@
   flex-wrap: wrap;
 }
 
+/* Champs quantité / prix dans les cartes */
+.m-actions input[type='number'] {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.m-actions button {
+  flex: 1 1 auto;
+  min-width: 92px;
+}
+
+/* Badges de rareté */
+.m-badge {
+  display: inline-block;
+  padding: .12rem .5rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(255, 255, 255, .06);
+}
+
+.m-badge.rarete-commun { color: #c9c9d6; }
+.m-badge.rarete-peu_commun { color: #8fd6a8; border-color: rgba(143, 214, 168, .4); }
+.m-badge.rarete-rare { color: #6fb6ff; border-color: rgba(111, 182, 255, .4); }
+.m-badge.rarete-epique { color: #c08bff; border-color: rgba(192, 139, 255, .4); }
+.m-badge.rarete-legendaire { color: #f5c518; border-color: rgba(245, 197, 24, .45); }
+.m-badge.rarete-mythique { color: #ff8a65; border-color: rgba(255, 138, 101, .45); }
+.m-badge.rarete-ethere {
+  color: #fff;
+  border-color: rgba(255, 255, 255, .45);
+  background: linear-gradient(90deg, rgba(214, 40, 57, .55), rgba(111, 182, 255, .55));
+}
+
+/* Statistiques de l'activité */
+.m-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: .75rem;
+  margin-bottom: 1.25rem;
+}
+
+.m-stat {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: .75rem .9rem;
+  display: grid;
+  gap: .2rem;
+}
+
+.m-stat span {
+  font-size: .75rem;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+}
+
+.m-stat strong {
+  font-size: 1.15rem;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Compte à rebours d'enchère */
+.m-countdown {
+  font-size: .82rem;
+  font-weight: 700;
+  color: #f5c518;
+  font-variant-numeric: tabular-nums;
+}
+
+.m-countdown.soon {
+  color: #ff6b6b;
+}
+
+/* Échanges à plusieurs cartes */
+.m-multi {
+  border: 1px dashed rgba(255, 255, 255, .16);
+  border-radius: 12px;
+  padding: .75rem;
+  margin: 0;
+  display: grid;
+  gap: .6rem;
+}
+
+.m-multi legend {
+  padding: 0 .35rem;
+  font-size: .8rem;
+  font-weight: 700;
+  color: #cfcfe0;
+}
+
+.m-multi-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: .5rem;
+  align-items: end;
+}
+
+.m-multi-row label {
+  margin: 0;
+}
+
+.m-multi-row button {
+  align-self: end;
+}
+
 @media (max-width: 640px) {
   #market { padding: 1rem .75rem 2.5rem; }
   .m-title-row h2 { font-size: 1.6rem; }
@@ -243,4 +352,6 @@
   .m-row { flex-direction: column; align-items: stretch; }
   .m-actions { flex-wrap: wrap; }
   .m-actions input { width: 100%; }
+  .m-stats { grid-template-columns: repeat(2, 1fr); }
+  .m-multi-row { grid-template-columns: 1fr; }
 }

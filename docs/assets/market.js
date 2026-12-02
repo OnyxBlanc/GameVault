@@ -38,6 +38,19 @@
   const byId = (id) => document.getElementById(id);
   let activeSub = 'buy';
   let busy = false;
+  let ticker = null;
+  const lastLeader = {};
+
+  function meId() {
+    try {
+      if (typeof state !== 'undefined' && state && state.user) return Number(state.user.id);
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  function rarityBadge(rarete) {
+    return `<span class="m-badge rarete-${rarete}">${RARETES[rarete] || rarete}</span>`;
+  }
 
   async function call(action, method, body, query, endpoint = ENDPOINT) {
     const init = { method, credentials: 'same-origin', headers: {} };
@@ -161,7 +174,49 @@
     sortSel.addEventListener('change', load);
     load();
 
-    return { wrap, reload: load };
+    return { wrap, reload: load, select };
+  }
+
+  function createMultiPicker({ label, action, emptyLabel, max = 3 }) {
+    const wrap = el('fieldset', 'm-multi');
+    wrap.append(el('legend', '', label));
+    const rows = el('div', 'm-multi-rows');
+    rows.style.display = 'grid';
+    rows.style.gap = '.5rem';
+    const picks = [];
+    const addBtn = el('button', 'ghost', '+ Ajouter une carte');
+    addBtn.type = 'button';
+
+    function addRow() {
+      if (picks.length >= max) return;
+      const row = el('div', 'm-multi-row');
+      const picker = createCardPicker({ label: '', action, name: '', required: false, emptyLabel });
+      const rm = el('button', 'ghost', 'Retirer');
+      rm.type = 'button';
+      rm.addEventListener('click', () => {
+        const i = picks.indexOf(picker);
+        if (i > -1) picks.splice(i, 1);
+        row.remove();
+        addBtn.disabled = picks.length >= max;
+      });
+      row.append(picker.wrap, rm);
+      rows.append(row);
+      picks.push(picker);
+      addBtn.disabled = picks.length >= max;
+    }
+
+    addBtn.addEventListener('click', addRow);
+    wrap.append(rows, addBtn);
+    addRow();
+
+    return {
+      wrap,
+      values: () => {
+        const ids = picks.map((p) => Number(p.select.value || 0)).filter((v) => v > 0);
+        return [...new Set(ids)];
+      },
+      reload: () => picks.forEach((p) => p.reload())
+    };
   }
 
   async function renderBuy(body) {
@@ -211,7 +266,7 @@
           cb.append(
             el('h3', '', it.titre),
             el('div', 'm-meta', `${RARETES[it.rarete] || it.rarete} · Stock ${it.quantite} · par ${it.vendeur}`),
-            el('div', 'm-price', `${it.prix_unitaire} crédits`)
+            el('div', 'm-price', `${Number(it.prix_unitaire).toLocaleString('fr-FR')} crédits`)
           );
 
           const act = el('div', 'm-actions');
@@ -420,6 +475,26 @@
     await refresh();
   }
 
+  function parseDate(str) {
+    if (!str) return null;
+    const d = new Date(String(str).replace(' ', 'T'));
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function remainingText(end) {
+    if (!end) return '';
+    const ms = end.getTime() - Date.now();
+    if (ms <= 0) return 'Terminée';
+    const totalMin = Math.floor(ms / 60000);
+    const d = Math.floor(totalMin / 1440);
+    const h = Math.floor((totalMin % 1440) / 60);
+    const m = totalMin % 60;
+    if (d > 0) return `Fin dans ${d} j ${h} h`;
+    if (h > 0) return `Fin dans ${h} h ${m} min`;
+    const s = Math.floor((ms % 60000) / 1000);
+    return `Fin dans ${m} min ${s} s`;
+  }
+
   async function renderAuctions(body) {
     const form = el('form', 'm-form');
     form.style.marginBottom = '1.25rem';
@@ -455,11 +530,21 @@
     const grid = el('div', 'm-grid');
     body.replaceChildren(form, grid);
 
+    if (ticker) clearInterval(ticker);
+    const clocks = [];
+    ticker = setInterval(() => {
+      clocks.forEach((c) => {
+        c.node.textContent = remainingText(c.end);
+        c.node.classList.toggle('soon', c.end.getTime() - Date.now() < 600000);
+      });
+    }, 1000);
+
     async function refresh() {
       setMsg('Chargement…');
       try {
         const data = await call('auctions', 'GET');
         setMsg(data.items.length ? '' : 'Aucune enchère en cours.');
+        clocks.length = 0;
         grid.replaceChildren(...data.items.map((a) => {
           const card = el('article', 'm-card');
           if (a.image_url) {
@@ -471,18 +556,23 @@
           }
           const cb = el('div', 'm-card-body');
           const minBid = Number(a.meilleur_encherisseur_id ? Number(a.prix_actuel) + 1 : a.prix_actuel);
+          const end = parseDate(a.fin_le);
+          const clock = el('div', 'm-countdown', end ? remainingText(end) : a.fin_le);
+          if (end) clocks.push({ node: clock, end });
+
           cb.append(
             el('h3', '', a.titre),
             el('div', 'm-meta', `${RARETES[a.rarete] || a.rarete} · par ${a.vendeur}`),
             el('div', 'm-price', `Actuel : ${Number(a.prix_actuel).toLocaleString('fr-FR')} crédits`),
-            el('div', 'm-meta', `Fin : ${a.fin_le}` + (a.meilleur_encherisseur ? ` · Mené par ${a.meilleur_encherisseur}` : ' · Aucune enchère')),
+            clock,
+            el('div', 'm-meta', (a.meilleur_encherisseur ? `Mené par ${a.meilleur_encherisseur}` : 'Aucune enchère')),
             el('div', 'm-meta', `Enchère minimale : ${minBid.toLocaleString('fr-FR')} cr.`)
           );
           const act = el('div', 'm-actions');
           const inp = el('input');
           inp.type = 'number';
           inp.min = String(minBid);
-          inp.value = String(minBid + 10);
+          inp.value = String(minBid);
           const btn = el('button', 'primary', 'Enchérir');
           btn.type = 'button';
           btn.addEventListener('click', async () => {
@@ -496,6 +586,7 @@
             try {
               await call('auction_bid', 'POST', { id: Number(a.id), montant });
               setMsg('Enchère enregistrée !');
+              lastLeader[String(a.id)] = meId();
               await refresh();
             } catch (err) {
               setMsg(err.message);
@@ -538,6 +629,7 @@
   async function renderTrades(body) {
     const form = el('form', 'm-form');
     form.style.marginBottom = '1.25rem';
+    form.style.maxWidth = '100%';
 
     const destLbl = el('label', '', 'Pseudo du joueur');
     const destInp = el('input');
@@ -547,12 +639,10 @@
     destInp.maxLength = 32;
     destLbl.append(destInp);
 
-    const offerPicker = createCardPicker({
-      label: 'Carte offerte (optionnel — ta collection)',
+    const offerPicker = createMultiPicker({
+      label: 'Cartes offertes (ta collection, 3 max.)',
       action: 'collection',
-      name: 'offer_id',
-      required: false,
-      emptyLabel: '— Aucune carte offerte —'
+      emptyLabel: '— Aucune carte —'
     });
 
     const credOffLbl = el('label', '', 'Crédits offerts');
@@ -563,18 +653,10 @@
     credOffInp.value = '0';
     credOffLbl.append(credOffInp);
 
-    const reqPicker = createCardPicker({
-      label: 'Carte demandée (optionnel — catalogue)',
+    const reqPicker = createMultiPicker({
+      label: 'Cartes demandées (catalogue, 3 max.)',
       action: 'catalogue',
-      name: 'request_id',
-      required: false,
-      emptyLabel: '— Aucune carte demandée —',
-      sortOptions: [
-        ['rarete_desc', 'Rareté : plus rare'],
-        ['rarete_asc', 'Rareté : plus commune'],
-        ['nom_asc', 'Nom A → Z'],
-        ['nom_desc', 'Nom Z → A']
-      ]
+      emptyLabel: '— Aucune carte —'
     });
 
     const credReqLbl = el('label', '', 'Crédits demandés');
@@ -605,7 +687,8 @@
           const reqTxt = (t.request || []).map((i) => `${i.titre} ×${i.quantite}`).join(', ') || 'aucune carte';
           info.append(
             el('strong', '', `${t.proposeur} → ${t.destinataire}`),
-            el('div', 'm-meta', `Offre : ${offTxt} (+${t.credits_offerts} cr.) | Demande : ${reqTxt} (+${t.credits_demandes} cr.)`)
+            el('div', 'm-meta', `Offre : ${offTxt} (+${t.credits_offerts} cr.)`),
+            el('div', 'm-meta', `Demande : ${reqTxt} (+${t.credits_demandes} cr.)`)
           );
           const acts = el('div', 'm-actions');
           const acc = el('button', 'primary', 'Accepter');
@@ -642,23 +725,23 @@
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(form);
-      const offerId = Number(fd.get('offer_id') || 0);
-      const reqId = Number(fd.get('request_id') || 0);
+      const offerIds = offerPicker.values();
+      const reqIds = reqPicker.values();
       const cOff = Number(fd.get('credits_offerts') || 0);
       const cReq = Number(fd.get('credits_demandes') || 0);
-      if (offerId < 1 && cOff < 1) {
+      if (!offerIds.length && cOff < 1) {
         setMsg('Propose au moins une carte ou des crédits.');
         return;
       }
-      if (reqId < 1 && cReq < 1) {
+      if (!reqIds.length && cReq < 1) {
         setMsg('Demande au moins une carte ou des crédits.');
         return;
       }
       try {
         await call('trade_create', 'POST', {
           destinataire: String(fd.get('destinataire') || '').trim(),
-          offer: offerId > 0 ? [{ jeu_id: offerId, quantite: 1 }] : [],
-          request: reqId > 0 ? [{ jeu_id: reqId, quantite: 1 }] : [],
+          offer: offerIds.map((id) => ({ jeu_id: id, quantite: 1 })),
+          request: reqIds.map((id) => ({ jeu_id: id, quantite: 1 })),
           credits_offerts: cOff,
           credits_demandes: cReq
         });
@@ -677,50 +760,111 @@
 
   async function renderActivity(body) {
     setMsg('Chargement…');
+    let data;
     try {
-      const data = await call('activity', 'GET');
-      setMsg('');
-      const wrap = el('div', 'm-list');
-      wrap.append(el('h3', '', 'Mes ventes en cours'));
-      if (!data.active_listings.length) {
-        wrap.append(el('p', 'm-meta', 'Aucune annonce active.'));
-      }
-      data.active_listings.forEach((l) => {
-        const row = el('div', 'm-row');
-        row.append(el('div', '', `${l.titre} ×${l.quantite} — ${Number(l.prix_unitaire).toLocaleString('fr-FR')} cr. (total ${(Number(l.quantite) * Number(l.prix_unitaire)).toLocaleString('fr-FR')} cr.)`));
-        const btn = el('button', 'ghost', 'Retirer');
-        btn.type = 'button';
-        btn.addEventListener('click', async () => {
-          try {
-            await call('cancel_listing', 'POST', { id: Number(l.id) });
-            setMsg('Annonce retirée, carte rendue.');
-            await renderActivity(body);
-          } catch (err) {
-            setMsg(err.message);
-          }
-        });
-        row.append(btn);
-        wrap.append(row);
-      });
-
-      wrap.append(el('h3', '', 'Historique'));
-      if (!data.history.length) {
-        wrap.append(el('p', 'm-meta', 'Aucune transaction enregistrée.'));
-      }
-      data.history.forEach((h) => {
-        const row = el('div', 'm-row');
-        row.append(el('div', '', `[${h.type}] ${h.titre || 'Échange'} ×${h.quantite} — ${Number(h.prix).toLocaleString('fr-FR')} cr. (taxe ${Number(h.taxe).toLocaleString('fr-FR')}) · ${h.cree_le}`));
-        wrap.append(row);
-      });
-      body.replaceChildren(wrap);
+      data = await call('activity', 'GET');
     } catch (err) {
       setMsg(err.message);
       body.replaceChildren();
+      return;
     }
+    setMsg('');
+    const me = meId();
+    const history = data.history || [];
+
+    const sales = history.filter((h) => h.vendeur_id === me && (h.type === 'sale' || h.type === 'auction'));
+    const buys = history.filter((h) => h.acheteur_id === me && h.type === 'sale');
+    const taxes = sales.reduce((s, h) => s + Number(h.taxe || 0), 0);
+    const netSales = sales.reduce((s, h) => s + Number(h.prix || 0) - Number(h.taxe || 0), 0);
+    const spent = buys.reduce((s, h) => s + Number(h.prix || 0), 0);
+
+    const stats = el('div', 'm-stats');
+    [
+      ['Ventes nettes', `${netSales.toLocaleString('fr-FR')} cr.`],
+      ['Achats', `${spent.toLocaleString('fr-FR')} cr.`],
+      ['Taxes versées', `${taxes.toLocaleString('fr-FR')} cr.`],
+      ['Bénéfice', `${(netSales - spent).toLocaleString('fr-FR')} cr.`]
+    ].forEach(([label, val]) => {
+      const box = el('div', 'm-stat');
+      box.append(el('span', '', label), el('strong', '', val));
+      stats.append(box);
+    });
+
+    let filter = 'all';
+    const bar = el('div', 'm-toolbar');
+    const filters = [['all', 'Tout'], ['sale', 'Ventes'], ['buy', 'Achats'], ['auction', 'Enchères'], ['trade', 'Échanges']];
+    const buttons = filters.map(([v, t]) => {
+      const b = el('button', v === 'all' ? 'primary' : 'ghost', t);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        filter = v;
+        buttons.forEach((x) => x.className = x.dataset.v === v ? 'primary' : 'ghost');
+        drawHistory();
+      });
+      b.dataset.v = v;
+      bar.append(b);
+      return b;
+    });
+
+    const histBox = el('div', 'm-list');
+    const activeBox = el('div', 'm-list');
+
+    function matches(h) {
+      if (filter === 'all') return true;
+      if (filter === 'sale') return h.type === 'sale' && h.vendeur_id === me;
+      if (filter === 'buy') return h.type === 'sale' && h.acheteur_id === me;
+      if (filter === 'auction') return h.type === 'auction';
+      if (filter === 'trade') return h.type === 'trade';
+      return true;
+    }
+
+    function drawHistory() {
+      const rows = history.filter(matches);
+      histBox.replaceChildren(el('h3', '', `Historique (${rows.length})`));
+      if (!rows.length) {
+        histBox.append(el('p', 'm-meta', 'Aucune transaction pour ce filtre.'));
+        return;
+      }
+      rows.forEach((h) => {
+        const row = el('div', 'm-row');
+        const who = h.acheteur_id === me && h.vendeur_id !== me ? 'Achat' : 'Vente';
+        row.append(el('div', '', `[${h.type}] ${h.titre || 'Échange'} ×${h.quantite} — ${Number(h.prix).toLocaleString('fr-FR')} cr. (taxe ${Number(h.taxe).toLocaleString('fr-FR')}) · ${who} · ${h.cree_le}`));
+        histBox.append(row);
+      });
+    }
+
+    activeBox.append(el('h3', '', 'Mes ventes en cours'));
+    if (!data.active_listings.length) {
+      activeBox.append(el('p', 'm-meta', 'Aucune annonce active.'));
+    }
+    data.active_listings.forEach((l) => {
+      const row = el('div', 'm-row');
+      row.append(el('div', '', `${l.titre} ×${l.quantite} — ${Number(l.prix_unitaire).toLocaleString('fr-FR')} cr. (total ${(Number(l.quantite) * Number(l.prix_unitaire)).toLocaleString('fr-FR')} cr.)`));
+      const btn = el('button', 'ghost', 'Retirer');
+      btn.type = 'button';
+      btn.addEventListener('click', async () => {
+        try {
+          await call('cancel_listing', 'POST', { id: Number(l.id) });
+          setMsg('Annonce retirée, carte rendue.');
+          await renderActivity(body);
+        } catch (err) {
+          setMsg(err.message);
+        }
+      });
+      row.append(btn);
+      activeBox.append(row);
+    });
+
+    drawHistory();
+    body.replaceChildren(stats, activeBox, bar, histBox);
   }
 
   async function loadSub(sub) {
     activeSub = sub;
+    if (ticker) {
+      clearInterval(ticker);
+      ticker = null;
+    }
     document.querySelectorAll('#market .m-subtabs button').forEach((b) => {
       b.classList.toggle('active', b.dataset.sub === sub);
     });
@@ -747,6 +891,10 @@
   function hideMarket() {
     byId('market').hidden = true;
     byId('tab-market').classList.remove('active');
+    if (ticker) {
+      clearInterval(ticker);
+      ticker = null;
+    }
   }
 
   byId('tab-market').addEventListener('click', showMarket);
