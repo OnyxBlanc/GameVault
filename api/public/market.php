@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/constants.php';
+require_once __DIR__ . '/market_lib.php';
 
 function marketConfig(PDO $pdo): array
 {
@@ -67,61 +68,6 @@ function takeCard(PDO $pdo, int $uid, int $jeuId, int $qty): void
         $pdo->prepare('DELETE FROM collections WHERE joueur_id = ? AND jeu_id = ?')->execute([$uid, $jeuId]);
     } else {
         $pdo->prepare('UPDATE collections SET quantite = quantite - ? WHERE joueur_id = ? AND jeu_id = ?')->execute([$qty, $uid, $jeuId]);
-    }
-}
-
-function giveCard(PDO $pdo, int $uid, int $jeuId, int $qty): void
-{
-    $pdo->prepare('INSERT INTO collections (joueur_id, jeu_id, quantite) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE quantite = quantite + VALUES(quantite)')
-        ->execute([$uid, $jeuId, $qty]);
-}
-
-function expireListings(PDO $pdo): void
-{
-    $ids = $pdo->query("SELECT id FROM market_listings WHERE statut = 'active' AND expire_le IS NOT NULL AND expire_le <= NOW() LIMIT 20")->fetchAll(PDO::FETCH_COLUMN);
-    foreach ($ids as $lid) {
-        $pdo->beginTransaction();
-        $st = $pdo->prepare("SELECT vendeur_id, jeu_id, quantite FROM market_listings WHERE id = ? AND statut = 'active' AND expire_le IS NOT NULL AND expire_le <= NOW() FOR UPDATE");
-        $st->execute([(int) $lid]);
-        $row = $st->fetch();
-        if (!$row) {
-            $pdo->rollBack();
-            continue;
-        }
-        $pdo->prepare("UPDATE market_listings SET statut = 'cancelled' WHERE id = ?")->execute([(int) $lid]);
-        giveCard($pdo, (int) $row['vendeur_id'], (int) $row['jeu_id'], (int) $row['quantite']);
-        $pdo->commit();
-    }
-}
-
-function settleExpiredAuctions(PDO $pdo, int $feePct): void
-{
-    $ids = $pdo->query("SELECT id FROM market_auctions WHERE statut = 'active' AND fin_le <= NOW() LIMIT 20")->fetchAll(PDO::FETCH_COLUMN);
-    foreach ($ids as $aid) {
-        $pdo->beginTransaction();
-        $st = $pdo->prepare("SELECT * FROM market_auctions WHERE id = ? AND statut = 'active' AND fin_le <= NOW() FOR UPDATE");
-        $st->execute([(int) $aid]);
-        $a = $st->fetch();
-        if (!$a) {
-            $pdo->rollBack();
-            continue;
-        }
-        $vendeurId = (int) $a['vendeur_id'];
-        $jeuId = (int) $a['jeu_id'];
-        $winnerId = $a['meilleur_encherisseur_id'] !== null ? (int) $a['meilleur_encherisseur_id'] : null;
-        if ($winnerId === null) {
-            giveCard($pdo, $vendeurId, $jeuId, 1);
-        } else {
-            $prix = (int) $a['prix_actuel'];
-            $taxe = (int) floor($prix * $feePct / 100);
-            $net = $prix - $taxe;
-            giveCard($pdo, $winnerId, $jeuId, 1);
-            $pdo->prepare('UPDATE joueurs SET credits = credits + ? WHERE id = ?')->execute([$net, $vendeurId]);
-            $pdo->prepare("INSERT INTO market_history (type, vendeur_id, acheteur_id, jeu_id, quantite, prix, taxe) VALUES ('auction', ?, ?, ?, 1, ?, ?)")
-                ->execute([$vendeurId, $winnerId, $jeuId, $prix, $taxe]);
-        }
-        $pdo->prepare("UPDATE market_auctions SET statut = 'settled' WHERE id = ?")->execute([(int) $aid]);
-        $pdo->commit();
     }
 }
 
@@ -354,6 +300,7 @@ try {
         }
         $pdo->prepare("INSERT INTO market_history (type, vendeur_id, acheteur_id, jeu_id, quantite, prix, taxe) VALUES ('sale', ?, ?, ?, ?, ?, ?)")
             ->execute([$vendeurId, $uid, (int) $l['jeu_id'], $qty, $total, $taxe]);
+        notify($pdo, $vendeurId, 'sale', 'Carte vendue', pseudoOf($pdo, $uid) . ' a acheté ' . gameTitle($pdo, (int) $l['jeu_id']) . ' ×' . $qty . ' : tu reçois ' . $net . ' cr.');
         $pdo->commit();
         reply(200, ['ok' => true, 'paid' => $total, 'taxe' => $taxe]);
     }
@@ -417,8 +364,10 @@ try {
             $pdo->rollBack();
             reply(402, ['error' => 'insufficient_credits']);
         }
+        $titre = gameTitle($pdo, (int) $a['jeu_id']);
         if ($prevBidder !== null) {
             $pdo->prepare('UPDATE joueurs SET credits = credits + ? WHERE id = ?')->execute([(int) $a['prix_actuel'], $prevBidder]);
+            notify($pdo, $prevBidder, 'outbid', 'Tu as été surenchéri', 'Une enchère plus haute a été placée sur ' . $titre . ' : tes crédits ont été rendus.');
         }
         $pdo->prepare('UPDATE joueurs SET credits = credits - ? WHERE id = ?')->execute([$montant, $uid]);
         if ($instant) {
@@ -430,6 +379,7 @@ try {
                 ->execute([$vendeurId, $uid, (int) $a['jeu_id'], $montant, $taxe]);
             $pdo->prepare("UPDATE market_auctions SET prix_actuel = ?, meilleur_encherisseur_id = ?, statut = 'settled' WHERE id = ?")
                 ->execute([$montant, $uid, $id]);
+            notify($pdo, $vendeurId, 'auction_sold', 'Enchère vendue', $titre . ' vendu ' . $montant . ' cr. (achat immédiat) : tu reçois ' . ($montant - $taxe) . ' cr.');
             $pdo->commit();
             reply(200, ['ok' => true, 'prix_actuel' => $montant, 'instant' => true]);
         }
@@ -505,6 +455,9 @@ try {
         foreach ($stI->fetchAll() as $it) {
             giveCard($pdo, (int) $t['proposeur_id'], (int) $it['jeu_id'], (int) $it['quantite']);
         }
+        if ($newStatus === 'declined') {
+            notify($pdo, (int) $t['proposeur_id'], 'trade_declined', 'Offre refusée', pseudoOf($pdo, $uid) . ' a refusé ton offre : tes cartes sont revenues dans ta collection.');
+        }
         $pdo->commit();
         reply(200, ['ok' => true]);
     }
@@ -550,6 +503,7 @@ try {
         $pdo->prepare("UPDATE market_trades SET statut = 'accepted' WHERE id = ?")->execute([$id]);
         $pdo->prepare("INSERT INTO market_history (type, vendeur_id, acheteur_id, jeu_id, quantite, prix, taxe) VALUES ('trade', ?, ?, NULL, 1, ?, 0)")
             ->execute([$propId, $uid, $cReq]);
+        notify($pdo, $propId, 'trade_accepted', 'Offre acceptée', pseudoOf($pdo, $uid) . ' a accepté ton offre.');
         $pdo->commit();
         reply(200, ['ok' => true]);
     }
