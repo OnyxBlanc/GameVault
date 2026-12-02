@@ -1,0 +1,15 @@
+-- Messagerie entre amis (texte et/ou carte partagée)
+CREATE TABLE IF NOT EXISTS messages (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  de_id BIGINT UNSIGNED NOT NULL,
+  a_id BIGINT UNSIGNED NOT NULL,
+  texte VARCHAR(500) NOT NULL DEFAULT '',
+  jeu_id BIGINT UNSIGNED NULL DEFAULT NULL,
+  lu TINYINT(1) NOT NULL DEFAULT 0,
+  cree_le TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_msg_conv (de_id, a_id, id),
+  KEY idx_msg_dest (a_id, lu),
+  FOREIGN KEY (de_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+  FOREIGN KEY (a_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+  FOREIGN KEY (jeu_id) REFERENCES jeux(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
