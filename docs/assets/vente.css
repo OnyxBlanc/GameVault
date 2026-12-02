@@ -1,0 +1,228 @@
+.v-dialog {
+  width: min(640px, calc(100vw - 2rem));
+  max-height: 92vh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: #14141c;
+  color: var(--text);
+  overflow: auto;
+}
+
+.v-dialog::backdrop {
+  background: rgba(0, 0, 0, .72);
+}
+
+.v-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.2rem 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.v-head h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.v-close {
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.v-body {
+  display: grid;
+  gap: 1.1rem;
+  padding: 1.4rem 1.5rem 1.5rem;
+}
+
+.v-sum {
+  display: flex;
+  gap: 1.1rem;
+  align-items: center;
+}
+
+.v-sum img {
+  width: 110px;
+  height: 150px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 2px solid var(--accent);
+  background: #0b0b12;
+}
+
+.v-sum h3 {
+  margin: 0 0 .3rem;
+  font-size: 1.4rem;
+}
+
+.v-rar {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.v-meta {
+  margin: .2rem 0 0;
+  color: var(--muted);
+  font-family: ui-monospace, monospace;
+  font-size: .85rem;
+}
+
+.v-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .8rem;
+}
+
+.v-modes button {
+  display: grid;
+  gap: .2rem;
+  text-align: left;
+  padding: .9rem 1rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.v-modes button strong {
+  font-size: 1.05rem;
+}
+
+.v-modes button span {
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.v-modes button.active {
+  border-color: #ff4b2b;
+  box-shadow: 0 0 0 1px #ff4b2b inset;
+}
+
+.v-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .9rem;
+}
+
+.v-fields label {
+  display: grid;
+  gap: .35rem;
+  font-weight: 700;
+  font-size: .92rem;
+}
+
+.v-fields input {
+  background: var(--bg2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: .8rem 1rem;
+  font-size: 1.05rem;
+}
+
+.v-fields small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.v-hours {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  flex-wrap: wrap;
+}
+
+.v-hours span {
+  font-weight: 700;
+  margin-right: .4rem;
+}
+
+.v-hours button {
+  padding: .55rem 1.1rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.v-hours button.active {
+  background: #f1ece2;
+  color: #111;
+}
+
+.v-recap {
+  display: grid;
+  gap: .6rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.v-recap div {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+}
+
+.v-recap .v-net {
+  padding-top: .6rem;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  font-weight: 800;
+}
+
+.v-recap .v-net b {
+  color: #4cc9ff;
+}
+
+.v-err {
+  min-height: 1.2rem;
+  margin: 0;
+  color: #ff6b6b;
+  font-size: .9rem;
+}
+
+.v-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: .8rem;
+}
+
+.v-actions .v-go {
+  padding: .8rem 1.4rem;
+  border: 0;
+  border-radius: 12px;
+  background: #ff4b2b;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.v-actions .v-go:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 560px) {
+  .v-fields,
+  .v-modes {
+    grid-template-columns: 1fr;
+  }
+
+  .v-sum img {
+    width: 84px;
+    height: 116px;
+  }
+}

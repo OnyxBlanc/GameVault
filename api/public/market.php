@@ -6,12 +6,14 @@ require_once __DIR__ . '/constants.php';
 
 function marketConfig(PDO $pdo): array
 {
-    $out = ['enabled' => true, 'fee_pct' => 5, 'min_prices' => []];
-    foreach ($pdo->query("SELECT cle, valeur FROM site_settings WHERE cle IN ('market_enabled', 'market_fee_pct') OR cle LIKE 'min_price_%'")->fetchAll() as $r) {
+    $out = ['enabled' => true, 'fee_pct' => 5, 'deposit_pct' => 2, 'min_prices' => []];
+    foreach ($pdo->query("SELECT cle, valeur FROM site_settings WHERE cle IN ('market_enabled', 'market_fee_pct', 'market_deposit_pct') OR cle LIKE 'min_price_%'")->fetchAll() as $r) {
         if ($r['cle'] === 'market_enabled') {
             $out['enabled'] = $r['valeur'] !== '0';
         } elseif ($r['cle'] === 'market_fee_pct') {
             $out['fee_pct'] = max(0, min(50, (int) $r['valeur']));
+        } elseif ($r['cle'] === 'market_deposit_pct') {
+            $out['deposit_pct'] = max(0, min(50, (int) $r['valeur']));
         } elseif (str_starts_with($r['cle'], 'min_price_')) {
             $out['min_prices'][substr($r['cle'], 10)] = max(1, (int) $r['valeur']);
         }
@@ -33,6 +35,26 @@ function minPriceForGame(PDO $pdo, int $jeuId, array $minPrices): int
     return $minPrices[$row['rarete']] ?? 1;
 }
 
+function depositFor(int $total, int $pct): int
+{
+    return $pct > 0 && $total > 0 ? max(1, (int) ceil($total * $pct / 100)) : 0;
+}
+
+function chargeDeposit(PDO $pdo, int $uid, int $deposit): int
+{
+    $st = $pdo->prepare('SELECT credits FROM joueurs WHERE id = ? FOR UPDATE');
+    $st->execute([$uid]);
+    $credits = (int) $st->fetchColumn();
+    if ($credits < $deposit) {
+        $pdo->rollBack();
+        reply(402, ['error' => 'insufficient_credits']);
+    }
+    if ($deposit > 0) {
+        $pdo->prepare('UPDATE joueurs SET credits = credits - ? WHERE id = ?')->execute([$deposit, $uid]);
+    }
+    return $credits - $deposit;
+}
+
 function takeCard(PDO $pdo, int $uid, int $jeuId, int $qty): void
 {
     $st = $pdo->prepare('SELECT quantite FROM collections WHERE joueur_id = ? AND jeu_id = ? FOR UPDATE');
@@ -52,6 +74,24 @@ function giveCard(PDO $pdo, int $uid, int $jeuId, int $qty): void
 {
     $pdo->prepare('INSERT INTO collections (joueur_id, jeu_id, quantite) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE quantite = quantite + VALUES(quantite)')
         ->execute([$uid, $jeuId, $qty]);
+}
+
+function expireListings(PDO $pdo): void
+{
+    $ids = $pdo->query("SELECT id FROM market_listings WHERE statut = 'active' AND expire_le IS NOT NULL AND expire_le <= NOW() LIMIT 20")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($ids as $lid) {
+        $pdo->beginTransaction();
+        $st = $pdo->prepare("SELECT vendeur_id, jeu_id, quantite FROM market_listings WHERE id = ? AND statut = 'active' AND expire_le IS NOT NULL AND expire_le <= NOW() FOR UPDATE");
+        $st->execute([(int) $lid]);
+        $row = $st->fetch();
+        if (!$row) {
+            $pdo->rollBack();
+            continue;
+        }
+        $pdo->prepare("UPDATE market_listings SET statut = 'cancelled' WHERE id = ?")->execute([(int) $lid]);
+        giveCard($pdo, (int) $row['vendeur_id'], (int) $row['jeu_id'], (int) $row['quantite']);
+        $pdo->commit();
+    }
 }
 
 function settleExpiredAuctions(PDO $pdo, int $feePct): void
@@ -117,10 +157,11 @@ try {
     }
 
     if ($action === 'listings') {
+        expireListings($pdo);
         $q = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 100);
         $rarete = is_string($_GET['rarete'] ?? null) ? $_GET['rarete'] : '';
         $sort = is_string($_GET['sort'] ?? null) ? $_GET['sort'] : 'recent';
-        $where = ["l.statut = 'active'"];
+        $where = ["l.statut = 'active'", '(l.expire_le IS NULL OR l.expire_le > NOW())'];
         $params = [];
         if ($q !== '') {
             $where[] = 'j.titre LIKE ?';
@@ -146,14 +187,14 @@ try {
              WHERE ' . implode(' AND ', $where) . ' ORDER BY ' . $order . ' LIMIT 60'
         );
         $st->execute($params);
-        reply(200, ['fee_pct' => $cfg['fee_pct'], 'min_prices' => $cfg['min_prices'], 'items' => $st->fetchAll()]);
+        reply(200, ['fee_pct' => $cfg['fee_pct'], 'deposit_pct' => $cfg['deposit_pct'], 'min_prices' => $cfg['min_prices'], 'items' => $st->fetchAll()]);
     }
 
     if ($action === 'auctions') {
         settleExpiredAuctions($pdo, $cfg['fee_pct']);
         $st = $pdo->query(
             "SELECT a.id, a.vendeur_id, u.pseudo AS vendeur, a.jeu_id, j.titre, j.rarete, j.image_url,
-                    a.prix_depart, a.prix_actuel, a.meilleur_encherisseur_id, b.pseudo AS meilleur_encherisseur, a.fin_le
+                    a.prix_depart, a.prix_actuel, a.achat_immediat, a.meilleur_encherisseur_id, b.pseudo AS meilleur_encherisseur, a.fin_le
              FROM market_auctions a
              JOIN jeux j ON j.id = a.jeu_id
              JOIN joueurs u ON u.id = a.vendeur_id
@@ -201,6 +242,7 @@ try {
 
     if ($action === 'activity') {
         settleExpiredAuctions($pdo, $cfg['fee_pct']);
+        expireListings($pdo);
         $stL = $pdo->prepare(
             "SELECT l.id, l.jeu_id, j.titre, j.rarete, l.quantite, l.prix_unitaire, l.cree_le
              FROM market_listings l JOIN jeux j ON j.id = l.jeu_id
@@ -222,6 +264,10 @@ try {
         $jeuId = (int) ($d['jeu_id'] ?? 0);
         $qty = (int) ($d['quantite'] ?? 1);
         $prix = (int) ($d['prix_unitaire'] ?? 0);
+        $hours = (int) ($d['heures'] ?? 24);
+        if (!in_array($hours, [12, 24, 48], true)) {
+            $hours = 24;
+        }
         if ($jeuId < 1 || $qty < 1 || $qty > 99 || $prix < 1 || $prix > 10000000) {
             reply(422, ['error' => 'invalid_params']);
         }
@@ -229,13 +275,15 @@ try {
         if ($prix < $minPrice) {
             reply(422, ['error' => 'price_below_min', 'min' => $minPrice]);
         }
+        $deposit = depositFor($prix * $qty, $cfg['deposit_pct']);
         $pdo->beginTransaction();
         takeCard($pdo, $uid, $jeuId, $qty);
-        $pdo->prepare('INSERT INTO market_listings (vendeur_id, jeu_id, quantite, prix_unitaire) VALUES (?, ?, ?, ?)')
-            ->execute([$uid, $jeuId, $qty, $prix]);
+        $credits = chargeDeposit($pdo, $uid, $deposit);
+        $pdo->prepare('INSERT INTO market_listings (vendeur_id, jeu_id, quantite, prix_unitaire, expire_le) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? HOUR))')
+            ->execute([$uid, $jeuId, $qty, $prix, $hours]);
         $id = (int) $pdo->lastInsertId();
         $pdo->commit();
-        reply(200, ['ok' => true, 'id' => $id]);
+        reply(200, ['ok' => true, 'id' => $id, 'deposit' => $deposit, 'credits' => $credits]);
     }
 
     if ($action === 'cancel_listing') {
@@ -264,7 +312,7 @@ try {
             reply(422, ['error' => 'invalid_params']);
         }
         $pdo->beginTransaction();
-        $st = $pdo->prepare("SELECT * FROM market_listings WHERE id = ? AND statut = 'active' FOR UPDATE");
+        $st = $pdo->prepare("SELECT * FROM market_listings WHERE id = ? AND statut = 'active' AND (expire_le IS NULL OR expire_le > NOW()) FOR UPDATE");
         $st->execute([$id]);
         $l = $st->fetch();
         if (!$l) {
@@ -313,21 +361,24 @@ try {
     if ($action === 'auction_create') {
         $jeuId = (int) ($d['jeu_id'] ?? 0);
         $prix = (int) ($d['prix_depart'] ?? 0);
+        $buyout = (int) ($d['achat_immediat'] ?? 0);
         $hours = max(1, min(168, (int) ($d['heures'] ?? 24)));
-        if ($jeuId < 1 || $prix < 1 || $prix > 10000000) {
+        if ($jeuId < 1 || $prix < 1 || $prix > 10000000 || ($buyout > 0 && ($buyout <= $prix || $buyout > 10000000))) {
             reply(422, ['error' => 'invalid_params']);
         }
         $minPrice = minPriceForGame($pdo, $jeuId, $cfg['min_prices']);
         if ($prix < $minPrice) {
             reply(422, ['error' => 'price_below_min', 'min' => $minPrice]);
         }
+        $deposit = depositFor($prix, $cfg['deposit_pct']);
         $pdo->beginTransaction();
         takeCard($pdo, $uid, $jeuId, 1);
-        $pdo->prepare('INSERT INTO market_auctions (vendeur_id, jeu_id, prix_depart, prix_actuel, fin_le) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? HOUR))')
-            ->execute([$uid, $jeuId, $prix, $prix, $hours]);
+        $credits = chargeDeposit($pdo, $uid, $deposit);
+        $pdo->prepare('INSERT INTO market_auctions (vendeur_id, jeu_id, prix_depart, prix_actuel, achat_immediat, fin_le) VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? HOUR))')
+            ->execute([$uid, $jeuId, $prix, $prix, $buyout > 0 ? $buyout : null, $hours]);
         $id = (int) $pdo->lastInsertId();
         $pdo->commit();
-        reply(200, ['ok' => true, 'id' => $id]);
+        reply(200, ['ok' => true, 'id' => $id, 'deposit' => $deposit, 'credits' => $credits]);
     }
 
     if ($action === 'auction_bid') {
@@ -348,6 +399,12 @@ try {
             $pdo->rollBack();
             reply(422, ['error' => 'cannot_bid_own']);
         }
+        $buyout = $a['achat_immediat'] !== null ? (int) $a['achat_immediat'] : null;
+        $instant = false;
+        if ($buyout !== null && $montant >= $buyout) {
+            $montant = $buyout;
+            $instant = true;
+        }
         $prevBidder = $a['meilleur_encherisseur_id'] !== null ? (int) $a['meilleur_encherisseur_id'] : null;
         $minBid = $prevBidder === null ? (int) $a['prix_depart'] : (int) $a['prix_actuel'] + 1;
         if ($montant < $minBid) {
@@ -364,6 +421,18 @@ try {
             $pdo->prepare('UPDATE joueurs SET credits = credits + ? WHERE id = ?')->execute([(int) $a['prix_actuel'], $prevBidder]);
         }
         $pdo->prepare('UPDATE joueurs SET credits = credits - ? WHERE id = ?')->execute([$montant, $uid]);
+        if ($instant) {
+            $taxe = (int) floor($montant * $cfg['fee_pct'] / 100);
+            $vendeurId = (int) $a['vendeur_id'];
+            giveCard($pdo, $uid, (int) $a['jeu_id'], 1);
+            $pdo->prepare('UPDATE joueurs SET credits = credits + ? WHERE id = ?')->execute([$montant - $taxe, $vendeurId]);
+            $pdo->prepare("INSERT INTO market_history (type, vendeur_id, acheteur_id, jeu_id, quantite, prix, taxe) VALUES ('auction', ?, ?, ?, 1, ?, ?)")
+                ->execute([$vendeurId, $uid, (int) $a['jeu_id'], $montant, $taxe]);
+            $pdo->prepare("UPDATE market_auctions SET prix_actuel = ?, meilleur_encherisseur_id = ?, statut = 'settled' WHERE id = ?")
+                ->execute([$montant, $uid, $id]);
+            $pdo->commit();
+            reply(200, ['ok' => true, 'prix_actuel' => $montant, 'instant' => true]);
+        }
         $pdo->prepare('UPDATE market_auctions SET prix_actuel = ?, meilleur_encherisseur_id = ? WHERE id = ?')
             ->execute([$montant, $uid, $id]);
         $pdo->commit();
