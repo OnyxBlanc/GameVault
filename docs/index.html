@@ -5,44 +5,33 @@
 <meta name='viewport' content='width=device-width, initial-scale=1'>
 <meta name='theme-color' content='#07070c'>
 <title>GameVault</title>
-<link rel='icon' type='image/svg+xml' href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1.5' y='1.5' width='29' height='29' rx='8' fill='%2314141c' stroke='%23f5c518' stroke-width='2'/%3E%3Cpath d='M16 12l4 4-4 4-4-4z' fill='%23f5c518'/%3E%3C/svg%3E">
 <meta name='description' content='Collectionne des jeux vidéo sous forme de cartes.'>
-<link rel='stylesheet' href='./assets/style.css?v=5'>
+<link rel='stylesheet' href='./assets/style.css?v=4'>
 <link rel='stylesheet' href='./assets/booster.css?v=6'>
-<link rel='stylesheet' href='./assets/packs.css?v=1'>
 <link rel='stylesheet' href='./assets/inspect.css?v=3'>
-<link rel='stylesheet' href='./assets/succes.css?v=1'>
+<link rel='stylesheet' href='./assets/succes.css?v=2'>
 <link rel='stylesheet' href='./assets/admin.css?v=1'>
 <link rel='stylesheet' href='./assets/profile.css?v=1'>
 <link rel='stylesheet' href='./assets/legal.css?v=1'>
-<link rel='stylesheet' href='./assets/market.css?v=3'>
-<link rel='stylesheet' href='./assets/friends.css?v=2'>
-<link rel='stylesheet' href='./assets/collection.css?v=1'>
-<link rel='stylesheet' href='./assets/wiki.css?v=1'>
-<script src='./assets/app.js?v=5' defer></script>
-<script src='./assets/booster.js?v=7' defer></script>
-<script src='./assets/inspect.js?v=4' defer></script>
+<link rel='stylesheet' href='./assets/responsive.css?v=1'>
+<script src='./assets/app.js?v=4' defer></script>
+<script src='./assets/booster.js?v=6' defer></script>
+<script src='./assets/inspect.js?v=3' defer></script>
 <script src='./assets/succes.js?v=1' defer></script>
 <script src='./assets/admin.js?v=2' defer></script>
 <script src='./assets/profile.js?v=1' defer></script>
 <script src='./assets/legal.js?v=1' defer></script>
-<script src='./assets/market.js?v=5' defer></script>
-<script src='./assets/friends.js?v=2' defer></script>
-<script src='./assets/collection.js?v=1' defer></script>
-<script src='./assets/wiki.js?v=2' defer></script>
 </head>
 <body>
-<noscript><p style='margin:0;padding:1rem;text-align:center;background:#7f1d1d;color:#fff'>GameVault nécessite JavaScript pour fonctionner.</p></noscript>
 <header class='top'>
   <a class='brand' href='./' aria-label='GameVault'>
     <svg width='32' height='32' viewBox='0 0 32 32' aria-hidden='true'><rect x='1.5' y='1.5' width='29' height='29' rx='8' fill='#14141c' stroke='#f5c518' stroke-width='2'/><path d='M16 7l8 4.5v9L16 25l-8-4.5v-9z' fill='none' stroke='#f5c518' stroke-width='2' stroke-linejoin='round'/><path d='M16 12l4 4-4 4-4-4z' fill='#f5c518'/></svg>
     <h1>GAMEVAULT</h1>
   </a>
   <nav class='tabs'>
+    <button type='button' class='tab active' data-view='catalogue'>Catalogue</button>
     <button type='button' class='tab' data-view='collection'>Ma collection</button>
     <button type='button' id='tab-booster'>Boosters</button>
-    <button type='button' id='tab-market'>Marché</button>
-    <button type='button' id='tab-players'>Joueurs</button>
     <button type='button' id='tab-succes'>Succès</button>
     <button type='button' id='tab-profile'>Profil</button>
     <button type='button' id='tab-admin' hidden>Admin</button>
@@ -59,7 +48,6 @@
         <option value='nom_desc'>Nom Z → A</option>
         <option value='rarete_desc'>Rareté : la plus rare d'abord</option>
         <option value='rarete_asc'>Rareté : la plus commune d'abord</option>
-        <option value='doublons_desc' id='sort-doublons' hidden>Doublons : le plus d'exemplaires</option>
       </select>
     </section>
     <section id='starter' class='panel' hidden>
@@ -76,18 +64,6 @@
     </nav>
   </div>
   <section id='booster' hidden>
-    <div id='b-modes' class='b-modes' hidden>
-      <article class='b-daily'>
-        <p class='b-kicker'>Pack du jour · gratuit</p>
-        <h3 id='b-daily-theme'>—</h3>
-        <p id='b-daily-sub' class='b-meta'></p>
-        <button type='button' id='b-daily-btn' class='primary'>Ouvrir le pack du jour</button>
-      </article>
-      <div>
-        <p class='b-kicker'>Boosters par genre · Rare garanti</p>
-        <div id='b-genres' class='b-genres'></div>
-      </div>
-    </div>
     <div id='b-stage' class='b-stage'>
       <div id='b-pack' class='b-pack' role='button' tabindex='0' aria-label='Booster GameVault'>
         <div id='b-pack-art' class='b-pack-art'></div>
@@ -107,38 +83,6 @@
     <p id='b-msg' role='status'></p>
     <p id='b-summary' role='status'></p>
     <div id='b-result' class='grid'></div>
-  </section>
-  <section id='market' hidden>
-    <div class='m-head'>
-      <div>
-        <p class='m-kicker'>Marché</p>
-        <div class='m-title-row'>
-          <h2>Le marché</h2>
-          <div class='m-pill'><span>Cartes</span></div>
-        </div>
-      </div>
-    </div>
-    <div class='m-subtabs' role='tablist'>
-      <button type='button' data-sub='buy' class='active'>Acheter</button>
-      <button type='button' data-sub='sell'>Vendre</button>
-      <button type='button' data-sub='auctions'>Enchères</button>
-      <button type='button' data-sub='trades'>Échanges</button>
-      <button type='button' data-sub='activity'>Mon activité</button>
-    </div>
-    <p id='m-msg' class='m-msg' role='status'></p>
-    <div id='m-body'></div>
-  </section>
-  <section id='players' hidden>
-    <div class='pl-head'>
-      <h2>Joueurs</h2>
-      <p>Classement des collectionneurs et gestion de tes amis.</p>
-    </div>
-    <div class='pl-tabs'>
-      <button type='button' data-pl='rank' class='active'>Classement</button>
-      <button type='button' data-pl='friends'>Amis</button>
-    </div>
-    <p id='pl-msg' class='pl-msg' role='status'></p>
-    <div id='pl-body'></div>
   </section>
   <section id='succes' hidden>
     <div class='s-head'>
@@ -172,7 +116,6 @@
   <div class='site-footer-inner'>
     <span>© 2026 GameVault</span>
     <nav class='site-footer-links' aria-label='Liens légaux et sources'>
-      <button type='button' id='footer-wiki'>Wiki</button>
       <button type='button' id='footer-cookies'>Cookies</button>
       <button type='button' id='footer-cgu'>CGU</button>
       <a href='https://github.com/OnyxBlanc/GameVault/blob/main/LICENSE' target='_blank' rel='noopener noreferrer'>Licence AGPL-3.0</a>
@@ -318,7 +261,7 @@
   <h2>Choisir ma vitrine (max 7)</h2>
   <p id='ps-count' class='meta'></p>
   <div id='ps-grid' class='p-picker-grid'></div>
-  <div class='actions'>
+  <div class='actions' style='margin-top:1rem'>
     <button type='button' id='ps-save' class='primary'>Enregistrer la vitrine</button>
     <button type='button' id='ps-cancel' class='ghost'>Annuler</button>
   </div>

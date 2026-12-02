@@ -1,0 +1,234 @@
+/* Responsive mobile & tablette pour GameVault */
+
+html,
+body {
+  overflow-x: hidden;
+}
+
+/* Tablettes et petits écrans (<= 900px) */
+@media (max-width: 900px) {
+  .top {
+    gap: 0.45rem 1rem;
+    padding: 0.5rem 1rem;
+  }
+
+  .tabs {
+    order: 3;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    margin-top: 0.2rem;
+    padding-top: 0.1rem;
+  }
+
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tabs button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 0.7rem 0.85rem;
+  }
+
+  .p-wrap {
+    grid-template-columns: 1fr !important;
+    gap: 1.25rem !important;
+  }
+
+  .a-head {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 0.75rem;
+  }
+
+  .a-subtabs {
+    width: 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 0.4rem;
+  }
+
+  .a-subtabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .a-subtabs button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
+/* Mobiles (<= 640px) */
+@media (max-width: 640px) {
+  body {
+    background-attachment: scroll;
+  }
+
+  .brand h1 {
+    font-size: 0.96rem;
+    letter-spacing: 0.12em;
+  }
+
+  .brand svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .account {
+    gap: 0.45rem;
+  }
+
+  .chip {
+    padding: 0.3rem 0.65rem;
+    font-size: 0.85rem;
+  }
+
+  main {
+    padding: 1rem 0.85rem 2.25rem;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  .toolbar {
+    gap: 0.55rem;
+    margin-bottom: 1rem;
+  }
+
+  .toolbar input,
+  .toolbar select {
+    flex: 1 1 100%;
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .card {
+    border-radius: 12px;
+    padding-bottom: 0.65rem;
+  }
+
+  .card h3 {
+    margin: 0.5rem 0.65rem 0;
+    font-size: 0.86rem;
+  }
+
+  .meta {
+    margin: 0.22rem 0.65rem 0;
+    font-size: 0.74rem;
+  }
+
+  .pager {
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+
+  .pager button {
+    min-height: 42px;
+    padding: 0.5rem 0.9rem;
+  }
+
+  /* Boosters */
+  .b-pack {
+    max-width: min(76vw, 270px);
+  }
+
+  .b-pills {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .cta {
+    width: 100%;
+    max-width: 22rem;
+    justify-content: center;
+  }
+
+  /* Succès */
+  .s-head {
+    padding: 1rem;
+  }
+
+  .s-head h2 {
+    font-size: 1.25rem;
+  }
+
+  .s-head .primary {
+    width: 100%;
+  }
+
+  .s-grid {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+
+  /* Profil & Vitrine */
+  .p-showcase {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.75rem !important;
+  }
+
+  .p-picker-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  /* Admin : tableaux scrollables */
+  #a-body table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Modales */
+  dialog,
+  .legal-dialog,
+  .p-dialog {
+    width: calc(100vw - 1.25rem);
+    max-width: calc(100vw - 1.25rem);
+    max-height: 88dvh;
+    padding: 1.15rem;
+    border-radius: 14px;
+  }
+
+  .actions {
+    flex-direction: column;
+  }
+
+  .actions button {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  /* Footer */
+  .site-footer {
+    margin-top: 2rem;
+    padding: 1rem;
+  }
+
+  .site-footer-inner {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.65rem;
+  }
+
+  .site-footer-links {
+    justify-content: center;
+    gap: 0.5rem 1rem;
+  }
+}
