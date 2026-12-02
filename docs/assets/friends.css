@@ -1,0 +1,137 @@
+#players {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+.pl-head h2 {
+  margin: 0;
+  font-size: 2rem;
+  color: var(--text);
+}
+
+.pl-head p {
+  margin: .35rem 0 1rem;
+  color: var(--muted);
+  font-size: .92rem;
+}
+
+.pl-tabs {
+  display: flex;
+  gap: 1.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, .1);
+  margin-bottom: 1.25rem;
+}
+
+.pl-tabs button {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  padding: .7rem .1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pl-tabs button.active {
+  color: #fff;
+  border-bottom-color: #d62839;
+}
+
+.pl-msg {
+  min-height: 1.25rem;
+  margin: 0 0 1rem;
+  color: var(--accent);
+  font-size: .92rem;
+}
+
+.pl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .92rem;
+}
+
+.pl-table th {
+  text-align: left;
+  padding: .55rem .7rem;
+  color: var(--muted);
+  font-size: .75rem;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  border-bottom: 1px solid var(--line);
+}
+
+.pl-table td {
+  padding: .6rem .7rem;
+  border-bottom: 1px solid rgba(255, 255, 255, .06);
+  color: var(--text);
+}
+
+.pl-table tr.me td {
+  background: rgba(245, 197, 24, .08);
+  color: #f5c518;
+  font-weight: 700;
+}
+
+.pl-rank {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.pl-form {
+  display: flex;
+  gap: .6rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+}
+
+.pl-form input {
+  flex: 1 1 220px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: .55rem .8rem;
+}
+
+.pl-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: .8rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: .6rem;
+}
+
+.pl-card strong {
+  color: var(--text);
+}
+
+.pl-card .pl-meta {
+  color: var(--muted);
+  font-size: .82rem;
+}
+
+.pl-actions {
+  display: flex;
+  gap: .5rem;
+}
+
+.pl-empty {
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+@media (max-width: 640px) {
+  #players { padding: 1rem .75rem 2.5rem; }
+  .pl-head h2 { font-size: 1.6rem; }
+  .pl-table th:nth-child(3),
+  .pl-table td:nth-child(3) { display: none; }
+  .pl-actions { width: 100%; }
+}
