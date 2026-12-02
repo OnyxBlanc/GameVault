@@ -32,6 +32,8 @@
     return node;
   }
 
+  const fmt = (n) => Number(n).toLocaleString('fr-FR');
+
   const dialog = el('dialog');
   dialog.id = 'inspect';
   const bar = el('div', 'in-bar');
@@ -66,26 +68,60 @@
     return data;
   }
 
+  function box(label, value) {
+    const node = el('div', 'bk-box');
+    node.append(el('span', 'bk-label', label), el('strong', 'bk-value', value));
+    return node;
+  }
+
   async function fillBack(game, back) {
     back.replaceChildren(el('p', '', 'Chargement…'));
-    let lines;
+    let content;
     try {
       const data = await loadStats(game);
-      lines = [
-        el('h3', '', game.titre),
-        el('p', '', LABELS[data.rarete] || ''),
-        el('p', 'big', String(data.total)),
-        el('p', '', data.total > 1 ? 'exemplaires tirés par les joueurs' : 'exemplaire tiré par les joueurs'),
-        el('p', '', `${data.proprietaires} joueur${data.proprietaires > 1 ? 's' : ''} la possède${data.proprietaires > 1 ? 'nt' : ''}`)
-      ];
-      if (data.mine !== null) {
-        lines.push(el('p', '', `Tes exemplaires : ${data.mine}`));
+      const m = data.market || {};
+      const wrap = el('div', 'bk');
+      const head = el('div', 'bk-head');
+      head.append(
+        el('span', 'bk-tier', LABELS[data.rarete] || ''),
+        el('span', 'bk-num', data.rang ? `#${String(data.rang).padStart(4, '0')}/${data.rang_max || '?'}` : '')
+      );
+      wrap.append(head, el('h3', '', game.titre));
+      if (game.genres && game.genres.length) {
+        wrap.append(el('p', 'bk-genres', game.genres.join(' · ')));
       }
+      const boxes = el('div', 'bk-boxes');
+      boxes.append(box('Joueurs qui l\u2019ont', fmt(data.proprietaires)));
+      if (data.mine && data.depuis) {
+        const date = new Date(String(data.depuis).replace(' ', 'T'));
+        boxes.append(box('Tu l\u2019as depuis', date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })));
+      } else {
+        boxes.append(box('Exemplaires', fmt(data.total)));
+      }
+      const cote = m.median_24h ?? m.median_7d ?? m.median_30d ?? m.median_all ?? m.last_price;
+      boxes.append(box('Cote médiane', cote !== null && cote !== undefined ? fmt(cote) + ' cr.' : '—'));
+      boxes.append(box('Ventes 24 h', fmt(m.vol_24h || 0)));
+      boxes.append(box('Ventes totales', fmt(m.vol_total || 0)));
+      if (data.mine !== null) {
+        boxes.append(box('Tes exemplaires', String(data.mine)));
+      }
+      wrap.append(boxes);
+      const link = el('button', 'bk-link', 'Voir la fiche du jeu');
+      link.type = 'button';
+      link.addEventListener('click', (event) => {
+        event.stopPropagation();
+        dialog.close();
+        if (window.openWiki) {
+          window.openWiki(game.id);
+        }
+      });
+      wrap.append(link);
+      content = [wrap];
     } catch (error) {
-      lines = [el('p', '', 'Statistiques indisponibles.')];
+      content = [el('p', '', 'Statistiques indisponibles.')];
     }
     if (back.isConnected) {
-      back.replaceChildren(...lines);
+      back.replaceChildren(...content);
     }
   }
 
@@ -109,6 +145,9 @@
     };
     wrap.addEventListener('click', toggle);
     wrap.addEventListener('keydown', (event) => {
+      if (event.target !== wrap) {
+        return;
+      }
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         toggle();

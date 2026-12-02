@@ -18,9 +18,10 @@
 <link rel='stylesheet' href='./assets/market.css?v=3'>
 <link rel='stylesheet' href='./assets/friends.css?v=2'>
 <link rel='stylesheet' href='./assets/collection.css?v=1'>
+<link rel='stylesheet' href='./assets/wiki.css?v=1'>
 <script src='./assets/app.js?v=5' defer></script>
 <script src='./assets/booster.js?v=7' defer></script>
-<script src='./assets/inspect.js?v=3' defer></script>
+<script src='./assets/inspect.js?v=4' defer></script>
 <script src='./assets/succes.js?v=1' defer></script>
 <script src='./assets/admin.js?v=2' defer></script>
 <script src='./assets/profile.js?v=1' defer></script>
@@ -28,6 +29,7 @@
 <script src='./assets/market.js?v=5' defer></script>
 <script src='./assets/friends.js?v=2' defer></script>
 <script src='./assets/collection.js?v=1' defer></script>
+<script src='./assets/wiki.js?v=1' defer></script>
 </head>
 <body>
 <noscript><p style='margin:0;padding:1rem;text-align:center;background:#7f1d1d;color:#fff'>GameVault nécessite JavaScript pour fonctionner.</p></noscript>
@@ -37,7 +39,6 @@
     <h1>GAMEVAULT</h1>
   </a>
   <nav class='tabs'>
-    <button type='button' class='tab active' data-view='catalogue'>Catalogue</button>
     <button type='button' class='tab' data-view='collection'>Ma collection</button>
     <button type='button' id='tab-booster'>Boosters</button>
     <button type='button' id='tab-market'>Marché</button>
@@ -171,6 +172,7 @@
   <div class='site-footer-inner'>
     <span>© 2026 GameVault</span>
     <nav class='site-footer-links' aria-label='Liens légaux et sources'>
+      <button type='button' id='footer-wiki'>Wiki</button>
       <button type='button' id='footer-cookies'>Cookies</button>
       <button type='button' id='footer-cgu'>CGU</button>
       <a href='https://github.com/OnyxBlanc/GameVault/blob/main/LICENSE' target='_blank' rel='noopener noreferrer'>Licence AGPL-3.0</a>
