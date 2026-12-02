@@ -27,6 +27,11 @@
     auction_closed: 'Cette enchère est terminée.',
     invalid_target: 'Joueur introuvable.',
     not_found: 'Élément introuvable ou déjà clôturé.',
+    price_below_min: 'Prix inférieur au minimum autorisé pour cette rareté.',
+    invalid_params: 'Paramètres invalides.',
+    invalid_id: 'Identifiant invalide.',
+    game_not_found: 'Jeu introuvable.',
+    method_not_allowed: 'Méthode non autorisée.',
     server_error: 'Erreur serveur. Vérifie que migration_market.sql est exécutée.'
   };
 
@@ -63,7 +68,8 @@
       data = null;
     }
     if (!res.ok || data === null) {
-      throw new Error(MSG[data && data.error] || (data && data.error) || 'Erreur serveur.');
+      const meta = data && data.min !== undefined ? ` (min ${data.min})` : '';
+      throw new Error((MSG[data && data.error] || (data && data.error) || 'Erreur serveur.') + meta);
     }
     return data;
   }
@@ -171,12 +177,18 @@
         rarSel.append(o);
       });
     const sortSel = el('select');
-    [['recent', 'Plus récentes'], ['price_asc', 'Prix croissant'], ['price_desc', 'Prix décroissant']]
-      .forEach(([v, t]) => {
-        const o = el('option', '', t);
-        o.value = v;
-        sortSel.append(o);
-      });
+    [
+      ['recent', 'Plus récentes'],
+      ['price_asc', 'Prix croissant'],
+      ['price_desc', 'Prix décroissant'],
+      ['stock_desc', 'Stock le plus élevé'],
+      ['rarete_desc', 'Rareté : plus rare'],
+      ['rarete_asc', 'Rareté : plus commune']
+    ].forEach(([v, t]) => {
+      const o = el('option', '', t);
+      o.value = v;
+      sortSel.append(o);
+    });
     const grid = el('div', 'm-grid');
     bar.append(qInput, rarSel, sortSel);
     body.replaceChildren(bar, grid);
@@ -201,23 +213,45 @@
             el('div', 'm-meta', `${RARETES[it.rarete] || it.rarete} · Stock ${it.quantite} · par ${it.vendeur}`),
             el('div', 'm-price', `${it.prix_unitaire} crédits`)
           );
+
           const act = el('div', 'm-actions');
+          const qtyInp = el('input');
+          qtyInp.type = 'number';
+          qtyInp.min = '1';
+          qtyInp.max = String(it.quantite);
+          qtyInp.value = '1';
+          qtyInp.title = 'Quantité à acheter';
+          qtyInp.style.width = '64px';
+
+          const total = el('div', 'm-meta');
+          const unit = Number(it.prix_unitaire);
+          const updateTotal = () => {
+            const q = Math.max(1, Math.min(Number(qtyInp.value) || 1, Number(it.quantite)));
+            total.textContent = `Total : ${(q * unit).toLocaleString('fr-FR')} cr.`;
+          };
+          qtyInp.addEventListener('input', updateTotal);
+          updateTotal();
+
           const btn = el('button', 'primary', 'Acheter');
           btn.type = 'button';
           btn.addEventListener('click', async () => {
+            const qty = Math.max(1, Math.min(Number(qtyInp.value) || 1, Number(it.quantite)));
             if (busy) return;
             busy = true;
+            btn.disabled = true;
             try {
-              await call('buy', 'POST', { id: Number(it.id), quantite: 1 });
-              setMsg(`Acheté : ${it.titre} !`);
+              const res = await call('buy', 'POST', { id: Number(it.id), quantite: qty });
+              setMsg(`Acheté : ${it.titre} ×${qty} — ${Number(res.paid).toLocaleString('fr-FR')} cr.`);
               await refresh();
             } catch (err) {
               setMsg(err.message);
+              btn.disabled = false;
             }
             busy = false;
           });
-          act.append(btn);
-          cb.append(act);
+
+          act.append(qtyInp, btn);
+          cb.append(act, total);
           card.append(cb);
           return card;
         }));
@@ -236,6 +270,7 @@
     let page = 1;
     let pages = 1;
     let timer;
+    let minPrices = {};
 
     const bar = el('div', 'm-toolbar');
     const qInput = el('input');
@@ -268,6 +303,10 @@
     async function refresh() {
       setMsg('Chargement de ta collection…');
       try {
+        if (!Object.keys(minPrices).length) {
+          const cfg = await call('listings', 'GET', null, {});
+          minPrices = cfg.min_prices || {};
+        }
         const data = await call('collection', 'GET', null, {
           page,
           q: qInput.value.trim(),
@@ -290,9 +329,11 @@
           }
           const cb = el('div', 'm-card-body');
           const dupTag = it.quantite > 1 ? ' · Doublon' : '';
+          const minP = Number(minPrices[it.rarete] || 1);
           cb.append(
             el('h3', '', it.titre),
-            el('div', 'm-meta', `${RARETES[it.rarete] || it.rarete} · Possédé ×${it.quantite}${dupTag}`)
+            el('div', 'm-meta', `${RARETES[it.rarete] || it.rarete} · Possédé ×${it.quantite}${dupTag}`),
+            el('div', 'm-meta', `Prix minimum : ${minP} cr.`)
           );
           const act = el('div', 'm-actions');
           const qtyInp = el('input');
@@ -305,7 +346,7 @@
 
           const priceInp = el('input');
           priceInp.type = 'number';
-          priceInp.min = '1';
+          priceInp.min = String(minP);
           priceInp.max = '10000000';
           priceInp.placeholder = 'Prix (cr.)';
           priceInp.title = 'Prix unitaire en crédits';
@@ -320,8 +361,8 @@
               setMsg('Quantité invalide.');
               return;
             }
-            if (!price || price < 1) {
-              setMsg('Indique un prix en crédits.');
+            if (!price || price < minP) {
+              setMsg(`Prix trop bas : minimum ${minP} cr. pour cette rareté.`);
               priceInp.focus();
               return;
             }
@@ -429,24 +470,31 @@
             card.append(img);
           }
           const cb = el('div', 'm-card-body');
+          const minBid = Number(a.meilleur_encherisseur_id ? Number(a.prix_actuel) + 1 : a.prix_actuel);
           cb.append(
             el('h3', '', a.titre),
             el('div', 'm-meta', `${RARETES[a.rarete] || a.rarete} · par ${a.vendeur}`),
-            el('div', 'm-price', `Actuel : ${a.prix_actuel} crédits`),
-            el('div', 'm-meta', `Fin : ${a.fin_le}` + (a.meilleur_encherisseur ? ` · Mené par ${a.meilleur_encherisseur}` : ''))
+            el('div', 'm-price', `Actuel : ${Number(a.prix_actuel).toLocaleString('fr-FR')} crédits`),
+            el('div', 'm-meta', `Fin : ${a.fin_le}` + (a.meilleur_encherisseur ? ` · Mené par ${a.meilleur_encherisseur}` : ' · Aucune enchère')),
+            el('div', 'm-meta', `Enchère minimale : ${minBid.toLocaleString('fr-FR')} cr.`)
           );
           const act = el('div', 'm-actions');
           const inp = el('input');
           inp.type = 'number';
-          inp.min = String(Number(a.prix_actuel) + 1);
-          inp.value = String(Number(a.prix_actuel) + 10);
+          inp.min = String(minBid);
+          inp.value = String(minBid + 10);
           const btn = el('button', 'primary', 'Enchérir');
           btn.type = 'button';
           btn.addEventListener('click', async () => {
+            const montant = Number(inp.value);
+            if (!montant || montant < minBid) {
+              setMsg(`Enchère trop basse : minimum ${minBid} cr.`);
+              return;
+            }
             if (busy) return;
             busy = true;
             try {
-              await call('auction_bid', 'POST', { id: Number(a.id), montant: Number(inp.value) });
+              await call('auction_bid', 'POST', { id: Number(a.id), montant });
               setMsg('Enchère enregistrée !');
               await refresh();
             } catch (err) {
@@ -596,13 +644,23 @@
       const fd = new FormData(form);
       const offerId = Number(fd.get('offer_id') || 0);
       const reqId = Number(fd.get('request_id') || 0);
+      const cOff = Number(fd.get('credits_offerts') || 0);
+      const cReq = Number(fd.get('credits_demandes') || 0);
+      if (offerId < 1 && cOff < 1) {
+        setMsg('Propose au moins une carte ou des crédits.');
+        return;
+      }
+      if (reqId < 1 && cReq < 1) {
+        setMsg('Demande au moins une carte ou des crédits.');
+        return;
+      }
       try {
         await call('trade_create', 'POST', {
           destinataire: String(fd.get('destinataire') || '').trim(),
           offer: offerId > 0 ? [{ jeu_id: offerId, quantite: 1 }] : [],
           request: reqId > 0 ? [{ jeu_id: reqId, quantite: 1 }] : [],
-          credits_offerts: Number(fd.get('credits_offerts') || 0),
-          credits_demandes: Number(fd.get('credits_demandes') || 0)
+          credits_offerts: cOff,
+          credits_demandes: cReq
         });
         destInp.value = '';
         credOffInp.value = '0';
@@ -629,7 +687,7 @@
       }
       data.active_listings.forEach((l) => {
         const row = el('div', 'm-row');
-        row.append(el('div', '', `${l.titre} ×${l.quantite} — ${l.prix_unitaire} cr.`));
+        row.append(el('div', '', `${l.titre} ×${l.quantite} — ${Number(l.prix_unitaire).toLocaleString('fr-FR')} cr. (total ${(Number(l.quantite) * Number(l.prix_unitaire)).toLocaleString('fr-FR')} cr.)`));
         const btn = el('button', 'ghost', 'Retirer');
         btn.type = 'button';
         btn.addEventListener('click', async () => {
@@ -651,7 +709,7 @@
       }
       data.history.forEach((h) => {
         const row = el('div', 'm-row');
-        row.append(el('div', '', `[${h.type}] ${h.titre || 'Échange'} ×${h.quantite} — ${h.prix} cr. (taxe ${h.taxe}) · ${h.cree_le}`));
+        row.append(el('div', '', `[${h.type}] ${h.titre || 'Échange'} ×${h.quantite} — ${Number(h.prix).toLocaleString('fr-FR')} cr. (taxe ${Number(h.taxe).toLocaleString('fr-FR')}) · ${h.cree_le}`));
         wrap.append(row);
       });
       body.replaceChildren(wrap);
