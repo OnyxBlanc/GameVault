@@ -448,6 +448,14 @@
     const l2 = el('label', '', 'Taxe du marché (%)');
     l2.append(feeIn);
 
+    const depositIn = document.createElement('input');
+    depositIn.type = 'number';
+    depositIn.min = '0';
+    depositIn.max = '50';
+    depositIn.value = s.market_deposit_pct || '2';
+    const l2b = el('label', '', 'Frais de dépôt (%, non remboursés)');
+    l2b.append(depositIn);
+
     const maintChk = document.createElement('input');
     maintChk.type = 'checkbox';
     maintChk.checked = s.maintenance_mode === '1';
@@ -477,6 +485,7 @@
         await call('settings_save', 'POST', {
           market_enabled: marketChk.checked ? 1 : 0,
           market_fee_pct: Number(feeIn.value) || 0,
+          market_deposit_pct: Number(depositIn.value) || 0,
           maintenance_mode: maintChk.checked ? 1 : 0,
           min_prices
         });
@@ -484,7 +493,7 @@
       } catch (err) { setMsg(err.message); }
     });
 
-    form.append(l1, l2, l3, minTitle, ...minLabs, save);
+    form.append(l1, l2, l2b, l3, minTitle, ...minLabs, save);
     box.replaceChildren(form);
   }
 

@@ -373,10 +373,12 @@ try {
             $d = body();
             $marketEnabled = !empty($d['market_enabled']) ? '1' : '0';
             $marketFee = (string) max(0, min(50, (int) ($d['market_fee_pct'] ?? 5)));
+            $marketDeposit = (string) max(0, min(50, (int) ($d['market_deposit_pct'] ?? 2)));
             $maintenance = !empty($d['maintenance_mode']) ? '1' : '0';
             $up = $pdo->prepare('INSERT INTO site_settings (cle, valeur) VALUES (?, ?) ON DUPLICATE KEY UPDATE valeur = VALUES(valeur)');
             $up->execute(['market_enabled', $marketEnabled]);
             $up->execute(['market_fee_pct', $marketFee]);
+            $up->execute(['market_deposit_pct', $marketDeposit]);
             $up->execute(['maintenance_mode', $maintenance]);
             $minPrices = is_array($d['min_prices'] ?? null) ? $d['min_prices'] : [];
             $savedMins = [];
@@ -387,7 +389,7 @@ try {
                     $savedMins[] = $r . '=' . $v;
                 }
             }
-            logAction($pdo, $adminId, 'settings_save', 'site', 'market=' . $marketEnabled . ', fee=' . $marketFee . '%, maintenance=' . $maintenance . ($savedMins ? ', mins: ' . implode(' ', $savedMins) : ''));
+            logAction($pdo, $adminId, 'settings_save', 'site', 'market=' . $marketEnabled . ', fee=' . $marketFee . '%, deposit=' . $marketDeposit . '%, maintenance=' . $maintenance . ($savedMins ? ', mins: ' . implode(' ', $savedMins) : ''));
             reply(200, ['ok' => true]);
             break;
     }
