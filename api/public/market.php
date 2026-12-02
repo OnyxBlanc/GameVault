@@ -133,6 +133,9 @@ try {
         $order = match ($sort) {
             'price_asc' => 'l.prix_unitaire ASC, l.id DESC',
             'price_desc' => 'l.prix_unitaire DESC, l.id DESC',
+            'stock_desc' => 'l.quantite DESC, l.prix_unitaire ASC, l.id DESC',
+            'rarete_desc' => 'j.rarete_ord DESC, l.prix_unitaire ASC, l.id DESC',
+            'rarete_asc' => 'j.rarete_ord ASC, l.prix_unitaire ASC, l.id DESC',
             default => 'l.id DESC',
         };
         $st = $pdo->prepare(
