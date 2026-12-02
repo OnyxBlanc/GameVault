@@ -59,7 +59,7 @@ try {
         reply(200, ['items' => $items]);
     }
 
-    $uid = requireUser();
+    $uid = requireUser($pdo);
 
     if ($action === 'friends') {
         $mine = $pdo->prepare(
