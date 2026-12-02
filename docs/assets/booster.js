@@ -29,7 +29,7 @@
   const SHOWN = ['peu_commun', 'rare', 'epique', 'legendaire', 'mythique', 'ethere'];
   const BASE_COUNTS = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
   const TABS = [['free', 'Gratuits'], ['daily', 'Du jour & saison'], ['shop', 'Boutique']];
-  const GOLD = ['#f7cf6a', '#b46914', '#3a1f05'];
+  const GOLD = ['#bfe6ff', '#3f6fd0', '#080b14'];
   const SEASON_SYM = { hiver: '冬', printemps: '春', ete: '夏', automne: '秋' };
   const SEASON_PAL = {
     hiver: ['#bfe3ff', '#3b78c4', '#0b1a33'],
@@ -38,11 +38,11 @@
     automne: ['#ffb36b', '#b8481a', '#2e1105']
   };
   const SHOP_STYLE = {
-    legendaire: { sym: '★', pal: ['#ffe27a', '#d19a0a', '#3a2a02'], name: 'Légendaire', sub: 'Légendaire garanti' },
-    mythique: { sym: '✦', pal: ['#ff9a9a', '#d63a3a', '#380a0a'], name: 'Mythique', sub: 'Mythique garanti' },
-    ethere: { sym: '∞', pal: ['#a5f3fc', '#0e9bb5', '#04222b'], name: 'Éthéré', sub: 'Éthéré garanti · ADMIN' }
+    legendaire: { sym: '★', pal: ['#ffd84a', '#b47a00', '#080b14'], name: 'Légendaire', sub: 'Légendaire garanti' },
+    mythique: { sym: '✦', pal: ['#ff4d6d', '#b0103a', '#080b14'], name: 'Mythique', sub: 'Mythique garanti' },
+    ethere: { sym: '∞', pal: ['#5ff4ff', '#7a3cff', '#080b14'], name: 'Éthéré', sub: 'Éthéré garanti · ADMIN' }
   };
-  const VAULT = "<svg width='64' height='64' viewBox='0 0 32 32' aria-hidden='true'><path d='M16 5l9 5v12l-9 5-9-5V10z' fill='none' stroke='#f5c518' stroke-width='2' stroke-linejoin='round'/><path d='M16 11l5 5-5 5-5-5z' fill='#f5c518'/></svg>";
+  const VAULT = "<svg width='64' height='64' viewBox='0 0 32 32' aria-hidden='true'><path d='M16 5l9 5v12l-9 5-9-5V10z' fill='none' stroke='#9fd6ff' stroke-width='2' stroke-linejoin='round'/><path d='M16 11l5 5-5 5-5-5z' fill='#9fd6ff'/></svg>";
   const byId = (id) => document.getElementById(id);
   let info = null;
   let busy = false;
@@ -228,34 +228,56 @@
   }
 
   function packSvg(p, n, uid) {
-    const c1 = p.pal[0];
+    const c = p.pal[0];
     const c2 = p.pal[1];
-    const c3 = p.pal[2];
-    const cards = n * info.count;
-    const symSize = Array.from(p.sym).length > 2 ? 30 : 62;
-    const nameSize = p.name.length > 12 ? 15 : (p.name.length > 8 ? 19 : 24);
-    const k = (s) => s + '-' + uid;
-    return `<svg viewBox='0 0 260 368' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>`
+    const special = p.pack === 'shop';
+    const id = (s) => s + '-' + uid;
+    const symSize = Array.from(p.sym).length > 2 ? 34 : 74;
+    const nameSize = p.name.length > 12 ? 24 : 34;
+    const mono = "font-family='VT323, monospace'";
+    let bars = '';
+    for (let i = 0, x = 34; x < 220; i += 1) {
+      const w = 1 + ((p.name.charCodeAt(i % p.name.length) + i * 7) % 4);
+      bars += `<rect x='${x}' y='318' width='${w}' height='16'/>`;
+      x += w + 3;
+    }
+    const corner = [[22, 34], [238, 34], [22, 342], [238, 342]]
+      .map(([x, y]) => `<rect x='${x - 3}' y='${y - 3}' width='6' height='6' fill='#fff'/>`).join('');
+    const body = `<path d='M10 4H250V344L230 364H10Z' fill='#080b14'/>`
+      + `<path d='M10 4H250V344L230 364H10Z' fill='url(#${id('dot')})'/>`
+      + `<path d='M10 4H250V344L230 364H10Z' fill='url(#${id('fade')})' stroke='${c}' stroke-width='2'/>`
+      + `<rect x='11' y='5' width='238' height='18' fill='url(#${id('crimp')})'/>`
+      + `<rect x='22' y='34' width='216' height='308' fill='none' stroke='${c}' stroke-opacity='.6'/>${corner}`
+      + `<text x='32' y='54' ${mono} font-size='17' fill='${c}'>GAMEVAULT</text>`
+      + `<text x='228' y='54' ${mono} font-size='17' text-anchor='end' fill='#e4f3ff'>${special ? 'SPECIAL' : 'MODULE'}</text>`
+      + `<path d='M22 64H238' stroke='${c}' stroke-opacity='.6'/>`
+      + `<rect x='54' y='80' width='152' height='152' fill='${c}'/>`
+      + `<rect x='54' y='80' width='152' height='152' fill='url(#${id('grain')})'/>`
+      + `<path d='M46 94V72H68M192 72H214V94M214 218V240H192M68 240H46V218' fill='none' stroke='#e4f3ff' stroke-width='2'/>`
+      + `<rect x='80' y='106' width='100' height='100' fill='#080b14'/>`
+      + `<text x='130' y='${156 + symSize * 0.32}' ${mono} font-size='${symSize}' text-anchor='middle' fill='${c}'>${esc(p.sym)}</text>`
+      + `<text x='130' y='268' ${mono} font-size='${nameSize}' text-anchor='middle' fill='#fff'>${esc(p.name.toUpperCase())}</text>`
+      + `<text x='130' y='287' ${mono} font-size='16' text-anchor='middle' fill='${c}'>${esc(p.sub)}</text>`
+      + `<path d='M22 297H238' stroke='${c}' stroke-opacity='.6'/>`
+      + `<text x='130' y='312' ${mono} font-size='15' text-anchor='middle' fill='#e4f3ff'>${n > 1 ? '×' + n + ' // ' : ''}${plural(n * info.count, 'carte').toUpperCase()}</text>`
+      + `<g fill='#e4f3ff'>${bars}</g>`;
+    const slices = special
+      ? [[92, 22, 'a'], [170, 14, 'b'], [252, 30, 'c']].map(([y, h, k]) =>
+        `<clipPath id='${id('cl' + k)}'><rect x='0' y='${y}' width='260' height='${h}'/></clipPath>`).join('')
+      : '';
+    const glitch = special
+      ? ['a', 'b', 'c'].map((k) => `<g class='gp-slice gp-${k}'><use href='#${id('body')}' clip-path='url(#${id('cl' + k)})'/></g>`).join('')
+        + `<rect class='gp-scan' x='11' y='24' width='238' height='3' fill='#fff'/>`
+      : '';
+    return `<svg class='gp${special ? ' gp-special' : ''}' viewBox='0 0 260 368' xmlns='http://www.w3.org/2000/svg' aria-hidden='true' style='--c:${c}'>`
       + `<defs>`
-      + `<linearGradient id='${k('bg')}' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='${c1}'/><stop offset='.48' stop-color='${c2}'/><stop offset='1' stop-color='${c3}'/></linearGradient>`
-      + `<linearGradient id='${k('mt')}' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='#11121a'/><stop offset='.25' stop-color='#303347'/><stop offset='.5' stop-color='#11121a'/><stop offset='.75' stop-color='#35394f'/><stop offset='1' stop-color='#11121a'/></linearGradient>`
-      + `<radialGradient id='${k('gl')}' cx='50%' cy='44%' r='54%'><stop offset='0' stop-color='#fff6d6' stop-opacity='.55'/><stop offset='.6' stop-color='${c1}' stop-opacity='.18'/><stop offset='1' stop-color='#000' stop-opacity='0'/></radialGradient>`
-      + `<pattern id='${k('cr')}' width='8' height='22' patternUnits='userSpaceOnUse'><rect width='4' height='22' fill='#000' opacity='.35'/><rect x='4' width='1' height='22' fill='#fff' opacity='.18'/></pattern>`
+      + `<pattern id='${id('dot')}' width='6' height='6' patternUnits='userSpaceOnUse'><rect width='1.6' height='1.6' fill='${c}' opacity='.28'/></pattern>`
+      + `<pattern id='${id('grain')}' width='3' height='3' patternUnits='userSpaceOnUse'><rect width='1.2' height='1.2' fill='#080b14'/></pattern>`
+      + `<pattern id='${id('crimp')}' width='8' height='18' patternUnits='userSpaceOnUse'><rect width='4' height='18' fill='${c}' opacity='.55'/></pattern>`
+      + `<linearGradient id='${id('fade')}' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='${c2}' stop-opacity='.45'/><stop offset='.55' stop-color='${c2}' stop-opacity='0'/><stop offset='1' stop-color='${c2}' stop-opacity='.35'/></linearGradient>`
+      + slices
       + `</defs>`
-      + `<rect x='10' y='4' width='240' height='360' rx='14' fill='url(#${k('bg')})' stroke='#fff3c4' stroke-opacity='.65' stroke-width='1.5'/>`
-      + `<rect x='10' y='4' width='240' height='360' rx='14' fill='url(#${k('gl')})'/>`
-      + `<rect x='10' y='4' width='240' height='22' rx='4' fill='url(#${k('mt')})'/><rect x='10' y='4' width='240' height='22' fill='url(#${k('cr')})'/>`
-      + `<rect x='10' y='342' width='240' height='22' rx='4' fill='url(#${k('mt')})'/><rect x='10' y='342' width='240' height='22' fill='url(#${k('cr')})'/>`
-      + `<rect x='20' y='34' width='220' height='300' rx='10' fill='none' stroke='#fff6d6' stroke-opacity='.28' stroke-width='1.2'/>`
-      + `<text x='130' y='47' text-anchor='middle' font-size='11' font-weight='900' letter-spacing='5' fill='#fff7dc' fill-opacity='.92'>GAMEVAULT</text>`
-      + `<g opacity='.25' stroke='#fff7dc' stroke-width='1.2'><line x1='130' y1='76' x2='130' y2='244'/><line x1='46' y1='160' x2='214' y2='160'/><line x1='70' y1='100' x2='190' y2='220'/><line x1='190' y1='100' x2='70' y2='220'/></g>`
-      + `<circle cx='130' cy='160' r='68' fill='#0c0d16' stroke='#fde68a' stroke-width='3'/>`
-      + `<circle cx='130' cy='160' r='59' fill='none' stroke='${c1}' stroke-opacity='.65' stroke-width='1.6' stroke-dasharray='6 4'/>`
-      + `<text x='130' y='${160 + symSize * 0.36}' text-anchor='middle' font-size='${symSize}' font-weight='900' fill='${c1}'>${esc(p.sym)}</text>`
-      + `<text x='130' y='262' text-anchor='middle' font-size='${nameSize}' font-weight='900' fill='#fff9e6'>${esc(p.name)}</text>`
-      + `<text x='130' y='282' text-anchor='middle' font-size='11' font-weight='700' letter-spacing='1' fill='#fff5d6' fill-opacity='.82'>${esc(n > 1 ? '×' + n + ' · ' + p.sub : p.sub)}</text>`
-      + `<rect x='74' y='296' width='112' height='26' rx='13' fill='#0a0b12' fill-opacity='.86' stroke='#fde68a' stroke-opacity='.5'/>`
-      + `<text x='130' y='313' text-anchor='middle' font-size='12' font-weight='800' fill='#fde68a'>${plural(cards, 'carte')}</text></svg>`;
+      + `<g id='${id('body')}'>${body}</g>${glitch}</svg>`;
   }
 
   const shopEl = el('div');
@@ -326,7 +348,7 @@
   }
 
   function tile(p) {
-    const b = button('', 'b-tile');
+    const b = button('', 'b-tile' + (p.pack === 'shop' ? ' b-special t-' + p.tier : ''));
     const art = el('div', 'b-tile-art');
     art.innerHTML = packSvg(p, 1, 't' + (++uidSeq));
     b.append(art, el('span', 'b-tile-price', tileLabel(p)));
@@ -425,6 +447,7 @@
     stageTitle.textContent = p.name;
     stageSub.textContent = p.sub;
     byId('b-pack-art').innerHTML = packSvg(p, selected, 's');
+    byId('b-pack').classList.toggle('b-special', p.pack === 'shop');
     byId('b-options').replaceChildren(...list.map((n) => {
       const d = describe(p, n);
       const b = button('×' + n, 'b-pill' + (p.mode === 'free' && n > 1 && n === info.free ? ' best' : ''));

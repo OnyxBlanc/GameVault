@@ -515,7 +515,6 @@
       user = (await res.json()).user;
     } catch (e) { /* ignore */ }
     if (!user) {
-      window.openWiki();
       return;
     }
     for (let i = 0; i < 40 && !state.user; i += 1) {
