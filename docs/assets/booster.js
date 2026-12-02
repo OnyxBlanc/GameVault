@@ -6,6 +6,9 @@
     unauthenticated: 'Connecte-toi pour ouvrir des boosters.',
     insufficient_credits: 'Pas assez de crédits.',
     invalid_count: 'Nombre de boosters invalide.',
+    invalid_pack: 'Type de booster inconnu.',
+    invalid_genre: 'Genre invalide.',
+    daily_used: 'Tu as déjà ouvert le pack du jour. Reviens demain !',
     catalogue_empty: 'Le catalogue est vide pour le moment.',
     server_error: 'Erreur serveur. Réessaie plus tard.',
     forbidden: 'Requête refusée.'
@@ -176,15 +179,55 @@
     renderOdds(cards);
   }
 
+  function renderModes() {
+    const box = byId('b-modes');
+    if (!info || !state.user || activeReveal) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const daily = info.daily || null;
+    byId('b-daily-theme').textContent = daily && daily.theme ? daily.theme.nom : 'Thème indisponible';
+    const btn = byId('b-daily-btn');
+    if (!daily || !daily.available) {
+      byId('b-daily-sub').textContent = 'Déjà ouvert aujourd’hui. Un nouveau thème t’attend demain.';
+      btn.disabled = true;
+    } else {
+      byId('b-daily-sub').textContent = `5 cartes · ${LABELS[daily.min] || 'Épique'} garanti · thème du jour`;
+      btn.disabled = busy;
+    }
+    const grid = byId('b-genres');
+    const key = (info.genres || []).map((g) => g.id + ':' + g.count).join(',') + '|' + busy + '|' + info.credits;
+    if (grid.dataset.key === key) {
+      return;
+    }
+    grid.dataset.key = key;
+    grid.replaceChildren(...(info.genres || []).map((g) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'b-genre';
+      b.disabled = busy || info.credits < info.genre_price;
+      const strong = document.createElement('strong');
+      strong.textContent = g.nom;
+      const span = document.createElement('span');
+      span.textContent = `${g.count.toLocaleString('fr-FR')} jeux · ${info.genre_price} cr.`;
+      b.append(strong, span);
+      b.addEventListener('click', () => openPack('genre', g.id));
+      return b;
+    }));
+  }
+
   function render() {
     const stage = byId('b-stage');
     if (!state.user || !info) {
       stage.hidden = true;
+      byId('b-modes').hidden = true;
       byId('b-msg').textContent = !state.user ? 'Connecte-toi pour ouvrir des boosters.' : 'Chargement…';
       lastKey = '';
       return;
     }
     stage.hidden = Boolean(activeReveal);
+    byId('b-modes').hidden = Boolean(activeReveal);
     byId('b-timer').textContent = info.free >= info.max_free
       ? 'Stock plein (50/50)'
       : 'Prochain booster gratuit dans ' + formatTime(info.next_in);
@@ -193,6 +236,7 @@
       lastKey = key;
       renderControls();
     }
+    renderModes();
   }
 
   function applyState(next) {
@@ -201,6 +245,37 @@
       state.user = Object.assign({}, state.user, { credits: next.credits });
       renderAccount();
     }
+    render();
+  }
+
+  async function openPack(pack, genreId) {
+    if (busy || !info) {
+      return;
+    }
+    if (pack === 'genre') {
+      if (info.credits < info.genre_price) {
+        byId('b-msg').textContent = MSG.insufficient_credits;
+        return;
+      }
+      if (!window.confirm(`Dépenser ${info.genre_price} crédits pour un booster de ce genre ?`)) {
+        return;
+      }
+    }
+    busy = true;
+    render();
+    byId('b-msg').textContent = '';
+    byId('b-summary').textContent = '';
+    try {
+      const data = await call('open', 'POST', { count: 1, pack, genre_id: genreId || 0 });
+      applyState(data.state);
+      if (visible && state.user) {
+        startCardReveal(data);
+      }
+    } catch (error) {
+      byId('b-msg').textContent = error.message;
+    }
+    busy = false;
+    lastKey = '';
     render();
   }
 
@@ -301,6 +376,12 @@
     }
     const parts = TIERS.slice().reverse().filter((tier) => tally[tier]).map((tier) => `${tally[tier]} ${LABELS[tier]}`);
     const o = data.opened;
+    if (o.pack === 'daily') {
+      return `${plural(5, 'carte')} du pack du jour · ${parts.join(', ')}`;
+    }
+    if (o.pack === 'genre') {
+      return `${plural(o.boosters, 'booster')} de genre ouvert${o.boosters > 1 ? 's' : ''} (${o.cost} crédits) · ${cards} cartes : ${parts.join(', ')}`;
+    }
     return `${plural(o.boosters, 'booster')} ouvert${o.boosters > 1 ? 's' : ''} (${o.free} gratuit${o.free > 1 ? 's' : ''}, ${o.paid} payant${o.paid > 1 ? 's' : ''}, ${o.cost} crédits) · ${cards} cartes : ${parts.join(', ')}`;
   }
 
@@ -477,6 +558,7 @@
     summary.textContent = '';
     activeReveal = cleanup;
     stage.hidden = true;
+    byId('b-modes').hidden = true;
     stage.after(scene);
 
     pile.addEventListener('click', advance);
@@ -536,7 +618,7 @@
     byId('b-msg').textContent = '';
     byId('b-summary').textContent = '';
     try {
-      const data = await call('open', 'POST', { count });
+      const data = await call('open', 'POST', { count, pack: 'classic', genre_id: 0 });
       applyState(data.state);
       if (visible && state.user) {
         startCardReveal(data);
@@ -600,6 +682,7 @@
     byId('browse').hidden = false;
     byId('booster').hidden = true;
     byId('tab-booster').classList.remove('active');
+    byId('b-modes').hidden = true;
   }
 
   const packEl = byId('b-pack');
@@ -650,6 +733,7 @@
   revealButton.addEventListener('click', revealAll);
 
   byId('b-open').addEventListener('click', triggerOpen);
+  byId('b-daily-btn').addEventListener('click', () => openPack('daily'));
 
   byId('b-result').addEventListener('pointermove', (event) => {
     const face = event.target.closest('.flip.open .front');

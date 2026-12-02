@@ -5,7 +5,11 @@ require __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/tirage.php';
 
 const PRICE = 100;
+const PRICE_GENRE = 150;
 const COUNT = 5;
+const DAILY_COUNT = 5;
+const DAILY_MIN = 'epique';
+const GENRE_MIN = 'rare';
 const MAX_FREE = 50;
 const MAX_OPEN = 50;
 const INTERVAL = 300;
@@ -52,7 +56,21 @@ function saveState(PDO $pdo, int $id, array $s): void
         ->execute([$s['credits'], $s['free'], $s['last'], $id]);
 }
 
-function publicState(array $s): array
+function genresList(PDO $pdo): array
+{
+    $rows = $pdo->query('SELECT g.id, g.nom, COUNT(DISTINCT jg.jeu_id) AS n FROM genres g JOIN jeu_genres jg ON jg.genre_id = g.id GROUP BY g.id, g.nom HAVING n > 0 ORDER BY g.nom')->fetchAll();
+    return array_map(fn($r) => ['id' => (int) $r['id'], 'nom' => $r['nom'], 'count' => (int) $r['n']], $rows);
+}
+
+function dailyTheme(array $genres): ?array
+{
+    if (!$genres) {
+        return null;
+    }
+    return $genres[((int) date('z')) % count($genres)];
+}
+
+function publicState(array $s, bool $dailyUsed = false, ?array $theme = null, array $genres = []): array
 {
     $next = $s['free'] >= MAX_FREE ? 0 : max(1, INTERVAL - ($s['now'] - $s['last']));
     return [
@@ -64,6 +82,14 @@ function publicState(array $s): array
         'next_in' => $next,
         'price' => PRICE,
         'count' => COUNT,
+        'genre_price' => PRICE_GENRE,
+        'genres' => $genres,
+        'daily' => [
+            'available' => !$dailyUsed && $theme !== null,
+            'min' => DAILY_MIN,
+            'count' => DAILY_COUNT,
+            'theme' => $theme,
+        ],
     ];
 }
 
@@ -103,6 +129,67 @@ function drawGame(PDO $pdo, array $counts): int
     throw new RuntimeException('No game available');
 }
 
+function genreCounts(PDO $pdo, int $genreId): array
+{
+    $st = $pdo->prepare('SELECT j.rarete, COUNT(DISTINCT j.id) AS n FROM jeux j JOIN jeu_genres jg ON jg.jeu_id = j.id WHERE jg.genre_id = ? AND j.rang IS NOT NULL GROUP BY j.rarete');
+    $st->execute([$genreId]);
+    $out = [];
+    foreach ($st->fetchAll() as $r) {
+        $out[$r['rarete']] = (int) $r['n'];
+    }
+    return $out;
+}
+
+function pickGenreGame(PDO $pdo, int $genreId, string $rarity, int $count): ?int
+{
+    if ($count < 1) {
+        return null;
+    }
+    $offset = random_int(0, $count - 1);
+    $st = $pdo->prepare('SELECT j.id FROM jeux j JOIN jeu_genres jg ON jg.jeu_id = j.id WHERE jg.genre_id = ? AND j.rarete = ? AND j.rang IS NOT NULL ORDER BY j.rang LIMIT 1 OFFSET ' . $offset);
+    $st->execute([$genreId, $rarity]);
+    $id = $st->fetchColumn();
+    return $id === false ? null : (int) $id;
+}
+
+function drawGenre(PDO $pdo, int $genreId, string $minTier): int
+{
+    $counts = genreCounts($pdo, $genreId);
+    $tiers = array_column(ODDS, 0);
+    $minIdx = array_search($minTier, $tiers, true);
+    if ($minIdx === false) {
+        $minIdx = count($tiers) - 1;
+    }
+    $allowed = array_slice(ODDS, 0, $minIdx + 1);
+    $total = array_sum(array_column($allowed, 1));
+    for ($try = 0; $try < 8; $try++) {
+        $roll = random_int(1, max(1, $total));
+        $acc = 0;
+        $chosen = null;
+        foreach ($allowed as $odd) {
+            $acc += $odd[1];
+            if ($roll <= $acc) {
+                $chosen = $odd[0];
+                break;
+            }
+        }
+        if ($chosen === null) {
+            continue;
+        }
+        $id = pickGenreGame($pdo, $genreId, $chosen, $counts[$chosen] ?? 0);
+        if ($id !== null) {
+            return $id;
+        }
+    }
+    foreach ($tiers as $tier) {
+        $id = pickGenreGame($pdo, $genreId, $tier, $counts[$tier] ?? 0);
+        if ($id !== null) {
+            return $id;
+        }
+    }
+    throw new RuntimeException('No game in genre');
+}
+
 $pdo = null;
 
 try {
@@ -126,12 +213,25 @@ try {
     }
 
     $n = 0;
+    $pack = 'classic';
+    $genreId = 0;
     if ($action === 'open') {
         $raw = file_get_contents('php://input', false, null, 0, 1025);
         $data = json_decode($raw === false ? '' : $raw, true);
         $n = is_array($data) && is_int($data['count'] ?? null) ? $data['count'] : 0;
+        $pack = is_array($data) && is_string($data['pack'] ?? null) ? $data['pack'] : 'classic';
+        $genreId = is_array($data) && is_int($data['genre_id'] ?? null) ? $data['genre_id'] : 0;
+        if (!in_array($pack, ['classic', 'daily', 'genre'], true)) {
+            reply(422, ['error' => 'invalid_pack']);
+        }
+        if ($pack === 'daily') {
+            $n = 1;
+        }
         if ($n < 1 || $n > MAX_OPEN) {
             reply(422, ['error' => 'invalid_count']);
+        }
+        if ($pack === 'genre' && $genreId < 1) {
+            reply(422, ['error' => 'invalid_genre']);
         }
     }
 
@@ -145,17 +245,80 @@ try {
         reply(401, ['error' => 'unauthenticated']);
     }
 
+    $genres = genresList($pdo);
+    $theme = dailyTheme($genres);
+    $dq = $pdo->prepare('SELECT (pack_jour = CURDATE()) FROM joueurs WHERE id = ?');
+    $dq->execute([$id]);
+    $dailyUsed = (bool) $dq->fetchColumn();
+
     if ($action === 'status') {
         if ($s['dirty']) {
             saveState($pdo, $id, $s);
         }
         $pdo->commit();
-        reply(200, publicState($s));
+        reply(200, publicState($s, $dailyUsed, $theme, $genres));
     }
 
-    $freeUsed = min($n, $s['free']);
-    $paid = $n - $freeUsed;
-    $cost = $paid * PRICE;
+    if ($pack === 'daily' && $dailyUsed) {
+        if ($s['dirty']) {
+            saveState($pdo, $id, $s);
+        }
+        $pdo->commit();
+        reply(409, ['error' => 'daily_used']);
+    }
+    if ($pack === 'daily' && $theme === null) {
+        if ($s['dirty']) {
+            saveState($pdo, $id, $s);
+        }
+        $pdo->commit();
+        reply(503, ['error' => 'catalogue_empty']);
+    }
+
+    $gid = 0;
+    if ($pack === 'genre') {
+        $valid = false;
+        foreach ($genres as $g) {
+            if ($g['id'] === $genreId) {
+                $valid = true;
+                break;
+            }
+        }
+        if (!$valid) {
+            if ($s['dirty']) {
+                saveState($pdo, $id, $s);
+            }
+            $pdo->commit();
+            reply(422, ['error' => 'invalid_genre']);
+        }
+        $gid = $genreId;
+    } elseif ($pack === 'daily') {
+        $gid = (int) $theme['id'];
+    }
+
+    $counts = null;
+    if ($pack === 'classic') {
+        $counts = rarityCounts($pdo);
+        if (array_sum($counts) < 1) {
+            if ($s['dirty']) {
+                saveState($pdo, $id, $s);
+            }
+            $pdo->commit();
+            reply(503, ['error' => 'catalogue_empty']);
+        }
+    }
+
+    $freeUsed = 0;
+    $paid = 0;
+    $cost = 0;
+    if ($pack === 'classic') {
+        $freeUsed = min($n, $s['free']);
+        $paid = $n - $freeUsed;
+        $cost = $paid * PRICE;
+    } elseif ($pack === 'genre') {
+        $paid = $n;
+        $cost = $n * PRICE_GENRE;
+    }
+
     if ($s['credits'] < $cost) {
         if ($s['dirty']) {
             saveState($pdo, $id, $s);
@@ -164,21 +327,17 @@ try {
         reply(402, ['error' => 'insufficient_credits']);
     }
 
-    $counts = rarityCounts($pdo);
-    if (array_sum($counts) < 1) {
-        if ($s['dirty']) {
-            saveState($pdo, $id, $s);
-        }
-        $pdo->commit();
-        reply(503, ['error' => 'catalogue_empty']);
-    }
-
     $s['free'] -= $freeUsed;
     $s['credits'] -= $cost;
 
     $tally = [];
-    for ($i = 0; $i < COUNT * $n; $i++) {
-        $gameId = drawGame($pdo, $counts);
+    $totalCards = COUNT * $n;
+    for ($i = 0; $i < $totalCards; $i++) {
+        if ($pack === 'classic') {
+            $gameId = drawGame($pdo, $counts);
+        } else {
+            $gameId = drawGenre($pdo, $gid, $pack === 'daily' ? DAILY_MIN : GENRE_MIN);
+        }
         $tally[$gameId] = ($tally[$gameId] ?? 0) + 1;
     }
 
@@ -190,6 +349,11 @@ try {
     }
     $pdo->prepare('INSERT INTO collections (joueur_id, jeu_id, quantite) VALUES ' . implode(', ', $rows) . ' ON DUPLICATE KEY UPDATE quantite = quantite + VALUES(quantite)')
         ->execute($params);
+
+    if ($pack === 'daily') {
+        $pdo->prepare('UPDATE joueurs SET pack_jour = CURDATE() WHERE id = ?')->execute([$id]);
+        $dailyUsed = true;
+    }
 
     saveState($pdo, $id, $s);
     $pdo->commit();
@@ -206,8 +370,8 @@ try {
     }
     reply(200, [
         'items' => $items,
-        'opened' => ['boosters' => $n, 'free' => $freeUsed, 'paid' => $paid, 'cost' => $cost],
-        'state' => publicState($s),
+        'opened' => ['pack' => $pack, 'boosters' => $n, 'free' => $freeUsed, 'paid' => $paid, 'cost' => $cost],
+        'state' => publicState($s, $dailyUsed, $theme, $genres),
     ]);
 } catch (Throwable $e) {
     if ($pdo instanceof PDO && $pdo->inTransaction()) {

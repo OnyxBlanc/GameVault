@@ -9,6 +9,7 @@
 <meta name='description' content='Collectionne des jeux vidéo sous forme de cartes.'>
 <link rel='stylesheet' href='./assets/style.css?v=5'>
 <link rel='stylesheet' href='./assets/booster.css?v=6'>
+<link rel='stylesheet' href='./assets/packs.css?v=1'>
 <link rel='stylesheet' href='./assets/inspect.css?v=3'>
 <link rel='stylesheet' href='./assets/succes.css?v=1'>
 <link rel='stylesheet' href='./assets/admin.css?v=1'>
@@ -17,7 +18,7 @@
 <link rel='stylesheet' href='./assets/market.css?v=3'>
 <link rel='stylesheet' href='./assets/friends.css?v=2'>
 <script src='./assets/app.js?v=5' defer></script>
-<script src='./assets/booster.js?v=6' defer></script>
+<script src='./assets/booster.js?v=7' defer></script>
 <script src='./assets/inspect.js?v=3' defer></script>
 <script src='./assets/succes.js?v=1' defer></script>
 <script src='./assets/admin.js?v=2' defer></script>
@@ -72,6 +73,18 @@
     </nav>
   </div>
   <section id='booster' hidden>
+    <div id='b-modes' class='b-modes' hidden>
+      <article class='b-daily'>
+        <p class='b-kicker'>Pack du jour · gratuit</p>
+        <h3 id='b-daily-theme'>—</h3>
+        <p id='b-daily-sub' class='b-meta'></p>
+        <button type='button' id='b-daily-btn' class='primary'>Ouvrir le pack du jour</button>
+      </article>
+      <div>
+        <p class='b-kicker'>Boosters par genre · Rare garanti</p>
+        <div id='b-genres' class='b-genres'></div>
+      </div>
+    </div>
     <div id='b-stage' class='b-stage'>
       <div id='b-pack' class='b-pack' role='button' tabindex='0' aria-label='Booster GameVault'>
         <div id='b-pack-art' class='b-pack-art'></div>
