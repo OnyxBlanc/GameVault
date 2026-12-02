@@ -6,6 +6,8 @@ require_once __DIR__ . '/tirage.php';
 
 const PRICE = 100;
 const PRICE_GENRE = 150;
+const SEASON_PRICE = 120;
+const SHOP = ['legendaire' => 650, 'mythique' => 2500, 'ethere' => 0];
 const COUNT = 5;
 const DAILY_COUNT = 5;
 const DAILY_MIN = 'epique';
@@ -22,10 +24,11 @@ const ODDS = [
     ['peu_commun', 250000],
     ['commun', 629740],
 ];
+const PACKS = ['classic', 'daily', 'genre', 'genre_std', 'season', 'shop'];
 
 function syncFree(PDO $pdo, int $id): ?array
 {
-    $st = $pdo->prepare('SELECT pseudo, credits, boosters_gratuits, UNIX_TIMESTAMP(boosters_maj) AS last, UNIX_TIMESTAMP() AS now FROM joueurs WHERE id = ? FOR UPDATE');
+    $st = $pdo->prepare('SELECT pseudo, credits, is_admin, boosters_gratuits, UNIX_TIMESTAMP(boosters_maj) AS last, UNIX_TIMESTAMP() AS now FROM joueurs WHERE id = ? FOR UPDATE');
     $st->execute([$id]);
     $r = $st->fetch();
     if (!$r) {
@@ -47,13 +50,30 @@ function syncFree(PDO $pdo, int $id): ?array
         }
     }
     $dirty = $stock !== $origStock || ($stock < MAX_FREE && $last !== $origLast);
-    return ['pseudo' => $r['pseudo'], 'credits' => (int) $r['credits'], 'free' => $stock, 'last' => $last, 'now' => $now, 'dirty' => $dirty];
+    return [
+        'pseudo' => $r['pseudo'],
+        'credits' => (int) $r['credits'],
+        'admin' => (int) $r['is_admin'] === 1,
+        'free' => $stock,
+        'last' => $last,
+        'now' => $now,
+        'dirty' => $dirty,
+    ];
 }
 
 function saveState(PDO $pdo, int $id, array $s): void
 {
     $pdo->prepare('UPDATE joueurs SET credits = ?, boosters_gratuits = ?, boosters_maj = FROM_UNIXTIME(?) WHERE id = ?')
         ->execute([$s['credits'], $s['free'], $s['last'], $id]);
+}
+
+function denyAndExit(PDO $pdo, int $id, array $s, int $code, string $error): void
+{
+    if ($s['dirty']) {
+        saveState($pdo, $id, $s);
+    }
+    $pdo->commit();
+    reply($code, ['error' => $error]);
 }
 
 function genresList(PDO $pdo): array
@@ -70,12 +90,35 @@ function dailyTheme(array $genres): ?array
     return $genres[((int) date('z')) % count($genres)];
 }
 
+function seasonInfo(): array
+{
+    $m = (int) date('n');
+    if ($m === 12 || $m <= 2) {
+        return ['key' => 'hiver', 'label' => 'Hiver', 'months' => [12, 1, 2]];
+    }
+    if ($m <= 5) {
+        return ['key' => 'printemps', 'label' => 'Printemps', 'months' => [3, 4, 5]];
+    }
+    if ($m <= 8) {
+        return ['key' => 'ete', 'label' => 'Été', 'months' => [6, 7, 8]];
+    }
+    return ['key' => 'automne', 'label' => 'Automne', 'months' => [9, 10, 11]];
+}
+
 function publicState(array $s, bool $dailyUsed = false, ?array $theme = null, array $genres = []): array
 {
     $next = $s['free'] >= MAX_FREE ? 0 : max(1, INTERVAL - ($s['now'] - $s['last']));
+    $shop = [
+        ['tier' => 'legendaire', 'price' => SHOP['legendaire'], 'admin' => false],
+        ['tier' => 'mythique', 'price' => SHOP['mythique'], 'admin' => false],
+    ];
+    if ($s['admin']) {
+        $shop[] = ['tier' => 'ethere', 'price' => 0, 'admin' => true];
+    }
     return [
         'pseudo' => $s['pseudo'],
         'credits' => $s['credits'],
+        'is_admin' => $s['admin'],
         'free' => $s['free'],
         'max_free' => MAX_FREE,
         'max_open' => MAX_OPEN,
@@ -84,6 +127,8 @@ function publicState(array $s, bool $dailyUsed = false, ?array $theme = null, ar
         'count' => COUNT,
         'genre_price' => PRICE_GENRE,
         'genres' => $genres,
+        'season' => ['key' => seasonInfo()['key'], 'label' => seasonInfo()['label'], 'price' => SEASON_PRICE],
+        'shop' => $shop,
         'daily' => [
             'available' => !$dailyUsed && $theme !== null,
             'min' => DAILY_MIN,
@@ -129,14 +174,47 @@ function drawGame(PDO $pdo, array $counts): int
     throw new RuntimeException('No game available');
 }
 
+/** Tirage global limité aux raretés égales ou supérieures à $minTier (carte garantie). */
+function drawGlobalMin(PDO $pdo, array $counts, string $minTier): int
+{
+    $tiers = array_column(ODDS, 0);
+    $minIdx = array_search($minTier, $tiers, true);
+    if ($minIdx === false) {
+        return drawGame($pdo, $counts);
+    }
+    $allowed = array_values(array_filter(array_slice(ODDS, 0, $minIdx + 1), fn($o) => ($counts[$o[0]] ?? 0) > 0));
+    if (!$allowed) {
+        return drawGame($pdo, $counts);
+    }
+    $total = array_sum(array_column($allowed, 1));
+    $roll = random_int(1, $total);
+    $acc = 0;
+    foreach ($allowed as $odd) {
+        $acc += $odd[1];
+        if ($roll <= $acc) {
+            $id = pickFrom($pdo, $odd[0], $counts);
+            if ($id !== null) {
+                return $id;
+            }
+            break;
+        }
+    }
+    return drawGame($pdo, $counts);
+}
+
 function genreCounts(PDO $pdo, int $genreId): array
 {
+    static $cache = [];
+    if (isset($cache[$genreId])) {
+        return $cache[$genreId];
+    }
     $st = $pdo->prepare('SELECT j.rarete, COUNT(DISTINCT j.id) AS n FROM jeux j JOIN jeu_genres jg ON jg.jeu_id = j.id WHERE jg.genre_id = ? AND j.rang IS NOT NULL GROUP BY j.rarete');
     $st->execute([$genreId]);
     $out = [];
     foreach ($st->fetchAll() as $r) {
         $out[$r['rarete']] = (int) $r['n'];
     }
+    $cache[$genreId] = $out;
     return $out;
 }
 
@@ -190,6 +268,44 @@ function drawGenre(PDO $pdo, int $genreId, string $minTier): int
     throw new RuntimeException('No game in genre');
 }
 
+function seasonPool(PDO $pdo, string $rarity, array $months, array &$cache): array
+{
+    if (!isset($cache[$rarity])) {
+        $marks = implode(',', array_fill(0, count($months), '?'));
+        $st = $pdo->prepare("SELECT id FROM jeux WHERE rarete = ? AND rang IS NOT NULL AND date_sortie IS NOT NULL AND MONTH(date_sortie) IN ($marks)");
+        $st->execute(array_merge([$rarity], $months));
+        $cache[$rarity] = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    }
+    return $cache[$rarity];
+}
+
+function drawSeason(PDO $pdo, array $months, array &$cache): int
+{
+    for ($try = 0; $try < 12; $try++) {
+        $roll = random_int(1, 1000000);
+        $acc = 0;
+        $chosen = 'commun';
+        foreach (ODDS as $odd) {
+            $acc += $odd[1];
+            if ($roll <= $acc) {
+                $chosen = $odd[0];
+                break;
+            }
+        }
+        $pool = seasonPool($pdo, $chosen, $months, $cache);
+        if ($pool) {
+            return $pool[random_int(0, count($pool) - 1)];
+        }
+    }
+    foreach (array_reverse(array_column(ODDS, 0)) as $tier) {
+        $pool = seasonPool($pdo, $tier, $months, $cache);
+        if ($pool) {
+            return $pool[random_int(0, count($pool) - 1)];
+        }
+    }
+    throw new RuntimeException('No seasonal game');
+}
+
 $pdo = null;
 
 try {
@@ -215,13 +331,15 @@ try {
     $n = 0;
     $pack = 'classic';
     $genreId = 0;
+    $tier = '';
     if ($action === 'open') {
         $raw = file_get_contents('php://input', false, null, 0, 1025);
         $data = json_decode($raw === false ? '' : $raw, true);
         $n = is_array($data) && is_int($data['count'] ?? null) ? $data['count'] : 0;
         $pack = is_array($data) && is_string($data['pack'] ?? null) ? $data['pack'] : 'classic';
         $genreId = is_array($data) && is_int($data['genre_id'] ?? null) ? $data['genre_id'] : 0;
-        if (!in_array($pack, ['classic', 'daily', 'genre'], true)) {
+        $tier = is_array($data) && is_string($data['tier'] ?? null) ? $data['tier'] : '';
+        if (!in_array($pack, PACKS, true)) {
             reply(422, ['error' => 'invalid_pack']);
         }
         if ($pack === 'daily') {
@@ -230,8 +348,11 @@ try {
         if ($n < 1 || $n > MAX_OPEN) {
             reply(422, ['error' => 'invalid_count']);
         }
-        if ($pack === 'genre' && $genreId < 1) {
+        if (in_array($pack, ['genre', 'genre_std'], true) && $genreId < 1) {
             reply(422, ['error' => 'invalid_genre']);
+        }
+        if ($pack === 'shop' && !array_key_exists($tier, SHOP)) {
+            reply(422, ['error' => 'invalid_tier']);
         }
     }
 
@@ -260,22 +381,17 @@ try {
     }
 
     if ($pack === 'daily' && $dailyUsed) {
-        if ($s['dirty']) {
-            saveState($pdo, $id, $s);
-        }
-        $pdo->commit();
-        reply(409, ['error' => 'daily_used']);
+        denyAndExit($pdo, $id, $s, 409, 'daily_used');
     }
     if ($pack === 'daily' && $theme === null) {
-        if ($s['dirty']) {
-            saveState($pdo, $id, $s);
-        }
-        $pdo->commit();
-        reply(503, ['error' => 'catalogue_empty']);
+        denyAndExit($pdo, $id, $s, 503, 'catalogue_empty');
+    }
+    if ($pack === 'shop' && $tier === 'ethere' && !$s['admin']) {
+        denyAndExit($pdo, $id, $s, 403, 'admin_only');
     }
 
     $gid = 0;
-    if ($pack === 'genre') {
+    if (in_array($pack, ['genre', 'genre_std'], true)) {
         $valid = false;
         foreach ($genres as $g) {
             if ($g['id'] === $genreId) {
@@ -284,11 +400,7 @@ try {
             }
         }
         if (!$valid) {
-            if ($s['dirty']) {
-                saveState($pdo, $id, $s);
-            }
-            $pdo->commit();
-            reply(422, ['error' => 'invalid_genre']);
+            denyAndExit($pdo, $id, $s, 422, 'invalid_genre');
         }
         $gid = $genreId;
     } elseif ($pack === 'daily') {
@@ -296,50 +408,72 @@ try {
     }
 
     $counts = null;
-    if ($pack === 'classic') {
+    if (in_array($pack, ['classic', 'shop'], true)) {
         $counts = rarityCounts($pdo);
         if (array_sum($counts) < 1) {
-            if ($s['dirty']) {
-                saveState($pdo, $id, $s);
-            }
-            $pdo->commit();
-            reply(503, ['error' => 'catalogue_empty']);
+            denyAndExit($pdo, $id, $s, 503, 'catalogue_empty');
         }
     }
 
     $freeUsed = 0;
     $paid = 0;
     $cost = 0;
-    if ($pack === 'classic') {
+    if (in_array($pack, ['classic', 'genre_std'], true)) {
         $freeUsed = min($n, $s['free']);
         $paid = $n - $freeUsed;
         $cost = $paid * PRICE;
     } elseif ($pack === 'genre') {
         $paid = $n;
         $cost = $n * PRICE_GENRE;
+    } elseif ($pack === 'season') {
+        $paid = $n;
+        $cost = $n * SEASON_PRICE;
+    } elseif ($pack === 'shop') {
+        $paid = $n;
+        $cost = $n * SHOP[$tier];
     }
 
     if ($s['credits'] < $cost) {
-        if ($s['dirty']) {
-            saveState($pdo, $id, $s);
-        }
-        $pdo->commit();
-        reply(402, ['error' => 'insufficient_credits']);
+        denyAndExit($pdo, $id, $s, 402, 'insufficient_credits');
     }
 
     $s['free'] -= $freeUsed;
     $s['credits'] -= $cost;
 
     $tally = [];
-    $totalCards = COUNT * $n;
-    for ($i = 0; $i < $totalCards; $i++) {
-        if ($pack === 'classic') {
-            $gameId = drawGame($pdo, $counts);
-        } else {
-            $gameId = drawGenre($pdo, $gid, $pack === 'daily' ? DAILY_MIN : GENRE_MIN);
+    $seasonCache = [];
+    $months = seasonInfo()['months'];
+    for ($b = 0; $b < $n; $b++) {
+        for ($c = 0; $c < COUNT; $c++) {
+            switch ($pack) {
+                case 'classic':
+                    $gameId = drawGame($pdo, $counts);
+                    break;
+                case 'genre_std':
+                    $gameId = drawGenre($pdo, $gid, 'commun');
+                    break;
+                case 'genre':
+                    $gameId = drawGenre($pdo, $gid, GENRE_MIN);
+                    break;
+                case 'daily':
+                    $gameId = drawGenre($pdo, $gid, DAILY_MIN);
+                    break;
+                case 'season':
+                    $gameId = drawSeason($pdo, $months, $seasonCache);
+                    break;
+                default:
+                    $gameId = $c === 0 ? drawGlobalMin($pdo, $counts, $tier) : drawGame($pdo, $counts);
+            }
+            $tally[$gameId] = ($tally[$gameId] ?? 0) + 1;
         }
-        $tally[$gameId] = ($tally[$gameId] ?? 0) + 1;
     }
+    $totalCards = COUNT * $n;
+
+    $ids = array_keys($tally);
+    $marks = implode(',', array_fill(0, count($ids), '?'));
+    $stOwn = $pdo->prepare('SELECT jeu_id FROM collections WHERE joueur_id = ? AND jeu_id IN (' . $marks . ')');
+    $stOwn->execute(array_merge([$id], $ids));
+    $owned = array_flip(array_map('intval', $stOwn->fetchAll(PDO::FETCH_COLUMN)));
 
     $rows = [];
     $params = [];
@@ -358,19 +492,32 @@ try {
     saveState($pdo, $id, $s);
     $pdo->commit();
 
-    $marks = implode(',', array_fill(0, count($tally), '?'));
     $st = $pdo->prepare('SELECT j.id, j.titre, j.date_sortie, j.image_url, j.rarete, (SELECT GROUP_CONCAT(g.nom ORDER BY g.nom) FROM jeu_genres jg JOIN genres g ON g.id = jg.genre_id WHERE jg.jeu_id = j.id) AS genres FROM jeux j WHERE j.id IN (' . $marks . ') ORDER BY j.titre');
-    $st->execute(array_keys($tally));
+    $st->execute($ids);
     $items = [];
+    $newCount = 0;
     foreach ($st->fetchAll() as $row) {
         $row['id'] = (int) $row['id'];
         $row['genres'] = ($row['genres'] ?? '') === '' ? [] : explode(',', $row['genres']);
         $row['obtenu'] = $tally[$row['id']] ?? 1;
+        $row['nouveau'] = !isset($owned[$row['id']]);
+        if ($row['nouveau']) {
+            $newCount++;
+        }
         $items[] = $row;
     }
     reply(200, [
         'items' => $items,
-        'opened' => ['pack' => $pack, 'boosters' => $n, 'free' => $freeUsed, 'paid' => $paid, 'cost' => $cost],
+        'opened' => [
+            'pack' => $pack,
+            'tier' => $tier,
+            'boosters' => $n,
+            'free' => $freeUsed,
+            'paid' => $paid,
+            'cost' => $cost,
+            'new' => $newCount,
+            'dupes' => $totalCards - $newCount,
+        ],
         'state' => publicState($s, $dailyUsed, $theme, $genres),
     ]);
 } catch (Throwable $e) {

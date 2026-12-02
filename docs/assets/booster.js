@@ -8,6 +8,8 @@
     invalid_count: 'Nombre de boosters invalide.',
     invalid_pack: 'Type de booster inconnu.',
     invalid_genre: 'Genre invalide.',
+    invalid_tier: 'Booster inconnu.',
+    admin_only: 'Réservé aux administrateurs.',
     daily_used: 'Tu as déjà ouvert le pack du jour. Reviens demain !',
     catalogue_empty: 'Le catalogue est vide pour le moment.',
     server_error: 'Erreur serveur. Réessaie plus tard.',
@@ -23,8 +25,23 @@
     mythique: 'Mythique',
     ethere: 'Éthéré'
   };
-  const ODDS = { ethere: 0.00001, mythique: 0.00075, legendaire: 0.0045, epique: 0.015, rare: 0.10, peu_commun: 0.25 };
+  const WEIGHTS = { commun: 0.62974, peu_commun: 0.25, rare: 0.10, epique: 0.015, legendaire: 0.0045, mythique: 0.00075, ethere: 0.00001 };
   const SHOWN = ['peu_commun', 'rare', 'epique', 'legendaire', 'mythique', 'ethere'];
+  const BASE_COUNTS = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
+  const TABS = [['free', 'Gratuits'], ['daily', 'Du jour & saison'], ['shop', 'Boutique']];
+  const GOLD = ['#f7cf6a', '#b46914', '#3a1f05'];
+  const SEASON_SYM = { hiver: '冬', printemps: '春', ete: '夏', automne: '秋' };
+  const SEASON_PAL = {
+    hiver: ['#bfe3ff', '#3b78c4', '#0b1a33'],
+    printemps: ['#ffc9e0', '#d9528f', '#33101f'],
+    ete: ['#fff08a', '#e8a317', '#3a2405'],
+    automne: ['#ffb36b', '#b8481a', '#2e1105']
+  };
+  const SHOP_STYLE = {
+    legendaire: { sym: '★', pal: ['#ffe27a', '#d19a0a', '#3a2a02'], name: 'Légendaire', sub: 'Légendaire garanti' },
+    mythique: { sym: '✦', pal: ['#ff9a9a', '#d63a3a', '#380a0a'], name: 'Mythique', sub: 'Mythique garanti' },
+    ethere: { sym: '∞', pal: ['#a5f3fc', '#0e9bb5', '#04222b'], name: 'Éthéré', sub: 'Éthéré garanti · ADMIN' }
+  };
   const VAULT = "<svg width='64' height='64' viewBox='0 0 32 32' aria-hidden='true'><path d='M16 5l9 5v12l-9 5-9-5V10z' fill='none' stroke='#f5c518' stroke-width='2' stroke-linejoin='round'/><path d='M16 11l5 5-5 5-5-5z' fill='#f5c518'/></svg>";
   const byId = (id) => document.getElementById(id);
   let info = null;
@@ -33,9 +50,36 @@
   let timer = null;
   let revealTimers = [];
   let activeReveal = null;
+  let showingResult = false;
   let lastKey = '';
   let selected = 1;
   let dragStart = null;
+  let tab = 'free';
+  let view = 'shop';
+  let product = null;
+  let lastOpen = null;
+  let uidSeq = 0;
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) {
+      node.className = className;
+    }
+    if (text !== undefined) {
+      node.textContent = text;
+    }
+    return node;
+  }
+
+  function button(label, className) {
+    const b = el('button', className || '', label);
+    b.type = 'button';
+    return b;
+  }
+
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
 
   async function call(action, method, body) {
     const init = { method, credentials: 'same-origin', headers: {} };
@@ -72,69 +116,286 @@
     return n + ' ' + word + (n > 1 ? 's' : '');
   }
 
-  function optionList() {
-    const set = new Set([1, 5, 10, 20, 50].filter((n) => n <= info.max_open));
-    if (info.free > 0) {
+  function hue(name) {
+    let h = 0;
+    for (const ch of name) {
+      h = (h * 31 + ch.charCodeAt(0)) % 360;
+    }
+    return h;
+  }
+
+  function palette(h) {
+    return [`hsl(${h},85%,64%)`, `hsl(${h},70%,38%)`, `hsl(${h},60%,12%)`];
+  }
+
+  function classicProduct() {
+    return { key: 'classic', pack: 'classic', name: 'Classique', sub: 'Tout le catalogue', sym: '◆', pal: GOLD, mode: 'free' };
+  }
+
+  function genreProduct(g, rare) {
+    const first = Array.from(g.nom)[0] || '?';
+    return {
+      key: (rare ? 'gr' : 'gs') + g.id,
+      pack: rare ? 'genre' : 'genre_std',
+      genre_id: g.id,
+      name: g.nom,
+      sub: rare ? 'Rare garanti' : `${g.count.toLocaleString('fr-FR')} jeux`,
+      sym: first.toUpperCase(),
+      pal: palette(hue(g.nom)),
+      mode: rare ? 'fixed' : 'free',
+      price: rare ? info.genre_price : 0,
+      min: rare ? 'rare' : null
+    };
+  }
+
+  function dailyProduct() {
+    const theme = info.daily && info.daily.theme ? info.daily.theme : { nom: '?' };
+    return {
+      key: 'daily', pack: 'daily', name: theme.nom, sub: 'Épique garanti · 1 par jour',
+      sym: (Array.from(theme.nom)[0] || '?').toUpperCase(), pal: palette(hue(theme.nom)), mode: 'daily', min: 'epique'
+    };
+  }
+
+  function seasonProduct() {
+    const s = info.season;
+    return {
+      key: 'season', pack: 'season', name: s.label, sub: 'Jeux de la saison',
+      sym: SEASON_SYM[s.key] || '❄', pal: SEASON_PAL[s.key] || GOLD, mode: 'fixed', price: s.price, min: null
+    };
+  }
+
+  function shopProduct(entry) {
+    const style = SHOP_STYLE[entry.tier];
+    return {
+      key: 'shop-' + entry.tier, pack: 'shop', tier: entry.tier, name: style.name, sub: style.sub,
+      sym: style.sym, pal: style.pal, mode: entry.admin ? 'admin' : 'fixed', price: entry.price, guar: entry.tier
+    };
+  }
+
+  function describe(p, n) {
+    if (p.mode === 'free') {
+      const freeUsed = Math.min(n, info.free);
+      const paid = n - freeUsed;
+      const cost = paid * info.price;
+      let text;
+      if (paid === 0) {
+        text = `Gratuit · ${info.free} restant${info.free > 1 ? 's' : ''}`;
+      } else if (freeUsed === 0) {
+        text = cost.toLocaleString('fr-FR') + ' crédits';
+      } else {
+        text = `${freeUsed} gratuit${freeUsed > 1 ? 's' : ''} + ${cost.toLocaleString('fr-FR')} crédits`;
+      }
+      return { text, cost, paid, ok: true };
+    }
+    if (p.mode === 'daily') {
+      const ok = Boolean(info.daily && info.daily.available);
+      return { text: ok ? 'Gratuit · 1 par jour' : 'Déjà ouvert aujourd’hui', cost: 0, paid: 0, ok };
+    }
+    if (p.mode === 'admin') {
+      return { text: 'Admin · gratuit', cost: 0, paid: 0, ok: true };
+    }
+    const cost = n * p.price;
+    return { text: cost.toLocaleString('fr-FR') + ' crédits', cost, paid: n, ok: true };
+  }
+
+  function optionList(p) {
+    if (p.mode === 'daily') {
+      return [1];
+    }
+    const set = new Set(BASE_COUNTS.filter((n) => n <= info.max_open));
+    if (p.mode === 'free' && info.free > 0) {
       set.add(Math.min(info.free, info.max_open));
     }
     return Array.from(set).sort((a, b) => a - b);
   }
 
-  function describe(n) {
-    const freeUsed = Math.min(n, info.free);
-    const paid = n - freeUsed;
-    const cost = paid * info.price;
-    let text;
-    if (paid === 0) {
-      text = `Gratuit · ${info.free} restant${info.free > 1 ? 's' : ''}`;
-    } else if (freeUsed === 0) {
-      text = cost.toLocaleString('fr-FR') + ' crédits';
-    } else {
-      text = `${freeUsed} gratuit${freeUsed > 1 ? 's' : ''} + ${cost.toLocaleString('fr-FR')} crédits`;
-    }
-    return { text, cost, paid };
+  function normalized(minTier) {
+    const allowed = TIERS.slice(TIERS.indexOf(minTier));
+    const total = allowed.reduce((acc, t) => acc + WEIGHTS[t], 0);
+    const out = {};
+    allowed.forEach((t) => { out[t] = WEIGHTS[t] / total; });
+    return out;
   }
 
-  function packSvg(n, cards) {
-    const c1 = n >= 20 ? '#c084fc' : (n >= 10 ? '#38bdf8' : '#f7cf6a');
-    const c2 = n >= 20 ? '#6d28d9' : (n >= 10 ? '#1d4ed8' : '#b46914');
-    const c3 = n >= 20 ? '#1e1038' : (n >= 10 ? '#0c1a38' : '#3a1f05');
-    return `<svg width='260' height='368' viewBox='0 0 260 368' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>`
+  function atLeastOne(p, tier, n) {
+    const std = WEIGHTS[tier];
+    if (p.guar) {
+      const pg = normalized(p.guar)[tier] || 0;
+      return 1 - Math.pow(1 - std, 4 * n) * Math.pow(1 - pg, n);
+    }
+    const pc = p.min ? (normalized(p.min)[tier] || 0) : std;
+    return 1 - Math.pow(1 - pc, 5 * n);
+  }
+
+  function packSvg(p, n, uid) {
+    const c1 = p.pal[0];
+    const c2 = p.pal[1];
+    const c3 = p.pal[2];
+    const cards = n * info.count;
+    const symSize = Array.from(p.sym).length > 2 ? 30 : 62;
+    const nameSize = p.name.length > 12 ? 15 : (p.name.length > 8 ? 19 : 24);
+    const k = (s) => s + '-' + uid;
+    return `<svg viewBox='0 0 260 368' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>`
       + `<defs>`
-      + `<linearGradient id='pk-bg' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='${c1}'/><stop offset='.48' stop-color='${c2}'/><stop offset='1' stop-color='${c3}'/></linearGradient>`
-      + `<linearGradient id='pk-metal' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='#11121a'/><stop offset='.25' stop-color='#303347'/><stop offset='.5' stop-color='#11121a'/><stop offset='.75' stop-color='#35394f'/><stop offset='1' stop-color='#11121a'/></linearGradient>`
-      + `<radialGradient id='pk-glow' cx='50%' cy='44%' r='54%'><stop offset='0' stop-color='#fff6d6' stop-opacity='.55'/><stop offset='.6' stop-color='${c1}' stop-opacity='.18'/><stop offset='1' stop-color='#000' stop-opacity='0'/></radialGradient>`
-      + `<pattern id='pk-crimp' width='8' height='22' patternUnits='userSpaceOnUse'><rect width='4' height='22' fill='#000' opacity='.35'/><rect x='4' width='1' height='22' fill='#fff' opacity='.18'/></pattern>`
-      + `<pattern id='pk-diag' width='14' height='14' patternUnits='userSpaceOnUse' patternTransform='rotate(45)'><line x1='0' y1='0' x2='0' y2='14' stroke='#fff' stroke-opacity='.06' stroke-width='2'/></pattern>`
+      + `<linearGradient id='${k('bg')}' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='${c1}'/><stop offset='.48' stop-color='${c2}'/><stop offset='1' stop-color='${c3}'/></linearGradient>`
+      + `<linearGradient id='${k('mt')}' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='#11121a'/><stop offset='.25' stop-color='#303347'/><stop offset='.5' stop-color='#11121a'/><stop offset='.75' stop-color='#35394f'/><stop offset='1' stop-color='#11121a'/></linearGradient>`
+      + `<radialGradient id='${k('gl')}' cx='50%' cy='44%' r='54%'><stop offset='0' stop-color='#fff6d6' stop-opacity='.55'/><stop offset='.6' stop-color='${c1}' stop-opacity='.18'/><stop offset='1' stop-color='#000' stop-opacity='0'/></radialGradient>`
+      + `<pattern id='${k('cr')}' width='8' height='22' patternUnits='userSpaceOnUse'><rect width='4' height='22' fill='#000' opacity='.35'/><rect x='4' width='1' height='22' fill='#fff' opacity='.18'/></pattern>`
       + `</defs>`
-      + `<rect x='10' y='4' width='240' height='360' rx='14' fill='url(#pk-bg)' stroke='#fff3c4' stroke-opacity='.65' stroke-width='1.5'/>`
-      + `<rect x='10' y='4' width='240' height='360' rx='14' fill='url(#pk-diag)'/>`
-      + `<rect x='10' y='4' width='240' height='360' rx='14' fill='url(#pk-glow)'/>`
-      + `<rect x='10' y='4' width='240' height='22' rx='4' fill='url(#pk-metal)'/><rect x='10' y='4' width='240' height='22' fill='url(#pk-crimp)'/>`
-      + `<rect x='10' y='342' width='240' height='22' rx='4' fill='url(#pk-metal)'/><rect x='10' y='342' width='240' height='22' fill='url(#pk-crimp)'/>`
+      + `<rect x='10' y='4' width='240' height='360' rx='14' fill='url(#${k('bg')})' stroke='#fff3c4' stroke-opacity='.65' stroke-width='1.5'/>`
+      + `<rect x='10' y='4' width='240' height='360' rx='14' fill='url(#${k('gl')})'/>`
+      + `<rect x='10' y='4' width='240' height='22' rx='4' fill='url(#${k('mt')})'/><rect x='10' y='4' width='240' height='22' fill='url(#${k('cr')})'/>`
+      + `<rect x='10' y='342' width='240' height='22' rx='4' fill='url(#${k('mt')})'/><rect x='10' y='342' width='240' height='22' fill='url(#${k('cr')})'/>`
       + `<rect x='20' y='34' width='220' height='300' rx='10' fill='none' stroke='#fff6d6' stroke-opacity='.28' stroke-width='1.2'/>`
-      + `<path d='M10 58 L26 52 L42 58 L58 52 L74 58 L90 52 L106 58 L122 52 L138 58 L154 52 L170 58 L186 52 L202 58 L218 52 L234 58 L250 52' fill='none' stroke='#09090d' stroke-opacity='.55' stroke-width='2'/>`
       + `<text x='130' y='47' text-anchor='middle' font-size='11' font-weight='900' letter-spacing='5' fill='#fff7dc' fill-opacity='.92'>GAMEVAULT</text>`
       + `<g opacity='.25' stroke='#fff7dc' stroke-width='1.2'><line x1='130' y1='76' x2='130' y2='244'/><line x1='46' y1='160' x2='214' y2='160'/><line x1='70' y1='100' x2='190' y2='220'/><line x1='190' y1='100' x2='70' y2='220'/></g>`
       + `<circle cx='130' cy='160' r='68' fill='#0c0d16' stroke='#fde68a' stroke-width='3'/>`
       + `<circle cx='130' cy='160' r='59' fill='none' stroke='${c1}' stroke-opacity='.65' stroke-width='1.6' stroke-dasharray='6 4'/>`
-      + `<path d='M130 118l34 19v38l-34 19-34-19v-38z' fill='rgba(245,197,24,.1)' stroke='#fde047' stroke-width='4' stroke-linejoin='round'/>`
-      + `<path d='M130 140l18 18-18 18-18-18z' fill='#fde047'/>`
-      + `<circle cx='54' cy='96' r='3' fill='#fff7dc' opacity='.8'/><circle cx='208' cy='106' r='2.5' fill='#fff7dc' opacity='.75'/><circle cx='200' cy='218' r='3' fill='#fff7dc' opacity='.8'/>`
-      + `<text x='130' y='262' text-anchor='middle' font-size='22' font-weight='900' fill='#fff9e6'>${n > 1 ? '×' + n + ' BOOSTERS' : 'BOOSTER'}</text>`
-      + `<text x='130' y='282' text-anchor='middle' font-size='11' font-weight='700' letter-spacing='1.5' fill='#fff5d6' fill-opacity='.82'>ÉDITION CATALOGUE</text>`
+      + `<text x='130' y='${160 + symSize * 0.36}' text-anchor='middle' font-size='${symSize}' font-weight='900' fill='${c1}'>${esc(p.sym)}</text>`
+      + `<text x='130' y='262' text-anchor='middle' font-size='${nameSize}' font-weight='900' fill='#fff9e6'>${esc(p.name)}</text>`
+      + `<text x='130' y='282' text-anchor='middle' font-size='11' font-weight='700' letter-spacing='1' fill='#fff5d6' fill-opacity='.82'>${esc(n > 1 ? '×' + n + ' · ' + p.sub : p.sub)}</text>`
       + `<rect x='74' y='296' width='112' height='26' rx='13' fill='#0a0b12' fill-opacity='.86' stroke='#fde68a' stroke-opacity='.5'/>`
       + `<text x='130' y='313' text-anchor='middle' font-size='12' font-weight='800' fill='#fde68a'>${plural(cards, 'carte')}</text></svg>`;
   }
 
-  function renderOdds(cards) {
-    byId('b-odds').replaceChildren(...SHOWN.map((tier) => {
-      const pct = (1 - Math.pow(1 - ODDS[tier], cards)) * 100;
+  const shopEl = el('div');
+  shopEl.id = 'b-shop';
+  shopEl.hidden = true;
+  const shopHead = el('div', 'b-head');
+  shopHead.append(el('h2', '', 'Choisis ton booster'));
+  const tabsEl = el('div', 'b-tabs');
+  tabsEl.setAttribute('role', 'tablist');
+  const tabButtons = TABS.map(([key, label]) => {
+    const b = button(label);
+    b.dataset.tab = key;
+    b.addEventListener('click', () => {
+      tab = key;
+      lastKey = '';
+      render();
+    });
+    tabsEl.append(b);
+    return b;
+  });
+  shopHead.append(tabsEl);
+  const freeLine = el('p', 'b-free-line');
+  const rowsEl = el('div');
+  rowsEl.id = 'b-rows';
+  shopEl.append(shopHead, freeLine, rowsEl);
+  byId('b-stage').before(shopEl);
+
+  const stageHead = el('div', 'b-stage-head');
+  const backBtn = button('← Boosters', 'ghost b-back');
+  const stageTitle = el('h3');
+  const stageSub = el('p');
+  stageHead.append(backBtn, stageTitle, stageSub);
+  byId('b-stage').prepend(stageHead);
+
+  function clearResult() {
+    byId('b-result').replaceChildren();
+    byId('b-result').className = 'grid';
+    byId('b-summary').textContent = '';
+    byId('b-reveal').hidden = true;
+  }
+
+  backBtn.addEventListener('click', () => {
+    view = 'shop';
+    lastKey = '';
+    render();
+  });
+
+  function tileLabel(p) {
+    if (p.mode === 'free') {
+      return info.free > 0 ? 'Gratuit' : info.price + ' cr.';
+    }
+    if (p.mode === 'daily') {
+      return info.daily && info.daily.available ? 'Gratuit' : 'Déjà ouvert';
+    }
+    if (p.mode === 'admin') {
+      return 'ADMIN';
+    }
+    return p.price.toLocaleString('fr-FR') + ' cr.';
+  }
+
+  function selectProduct(p) {
+    product = p;
+    selected = 1;
+    view = 'stage';
+    lastKey = '';
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function tile(p) {
+    const b = button('', 'b-tile');
+    const art = el('div', 'b-tile-art');
+    art.innerHTML = packSvg(p, 1, 't' + (++uidSeq));
+    b.append(art, el('span', 'b-tile-price', tileLabel(p)));
+    b.setAttribute('aria-label', p.name + ' — ' + p.sub);
+    b.disabled = p.mode === 'daily' && !(info.daily && info.daily.available);
+    b.addEventListener('click', () => selectProduct(p));
+    return b;
+  }
+
+  function railSection(title, sub, products) {
+    const sec = el('section', 'b-rail-sec');
+    const head = el('div', 'b-rail-head');
+    head.append(el('h3', '', title), el('p', '', sub));
+    const rail = el('div', 'b-rail');
+    products.forEach((p) => rail.append(tile(p)));
+    rail.addEventListener('wheel', (event) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
+        return;
+      }
+      const max = rail.scrollWidth - rail.clientWidth;
+      if (max <= 0) {
+        return;
+      }
+      const atStart = rail.scrollLeft <= 0 && event.deltaY < 0;
+      const atEnd = rail.scrollLeft >= max - 1 && event.deltaY > 0;
+      if (atStart || atEnd) {
+        return;
+      }
+      event.preventDefault();
+      rail.scrollLeft += event.deltaY;
+    }, { passive: false });
+    sec.append(head, rail);
+    return sec;
+  }
+
+  function renderShop() {
+    tabButtons.forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    const saved = Array.from(rowsEl.querySelectorAll('.b-rail')).map((r) => r.scrollLeft);
+    const sections = [];
+    const genres = info.genres || [];
+    if (tab === 'free') {
+      sections.push(railSection(
+        'Boosters gratuits',
+        `Utilise ton stock gratuit (${info.free}/${info.max_free}), ensuite ${info.price} crédits par booster.`,
+        [classicProduct()].concat(genres.map((g) => genreProduct(g, false)))
+      ));
+    } else if (tab === 'daily') {
+      sections.push(railSection('Pack du jour', 'Épique garanti sur 5 cartes · gratuit une fois par jour.', [dailyProduct()]));
+      sections.push(railSection(`Saison · ${info.season.label}`, `Jeux sortis en ${info.season.label.toLowerCase()} · ${info.season.price} crédits.`, [seasonProduct()]));
+    } else {
+      sections.push(railSection('Boosters spéciaux', 'Une carte de rareté garantie par booster, les 4 autres au tirage classique.', (info.shop || []).map(shopProduct)));
+      sections.push(railSection(`Genres · Rare garanti`, `${info.genre_price} crédits · 5 cartes Rare ou mieux.`, genres.map((g) => genreProduct(g, true))));
+    }
+    rowsEl.replaceChildren(...sections);
+    rowsEl.querySelectorAll('.b-rail').forEach((r, i) => {
+      if (saved[i]) {
+        r.scrollLeft = saved[i];
+      }
+    });
+  }
+
+  function renderOdds(p, n) {
+    byId('b-odds').replaceChildren(...SHOWN.map((t) => {
+      const pct = atLeastOne(p, t, n) * 100;
       const row = document.createElement('li');
-      row.className = 'r-' + tier;
+      row.className = 'r-' + t;
       const dot = document.createElement('i');
       const name = document.createElement('span');
-      name.textContent = LABELS[tier];
+      name.textContent = LABELS[t];
       const bar = document.createElement('span');
       bar.className = 'bar';
       const fill = document.createElement('b');
@@ -149,94 +410,67 @@
     }));
   }
 
-  function renderControls() {
-    const list = optionList();
+  function renderStage() {
+    const p = product;
+    if (!p) {
+      view = 'shop';
+      renderShop();
+      return;
+    }
+    const list = optionList(p);
     if (!list.includes(selected)) {
       selected = 1;
     }
-    const detail = describe(selected);
-    const cards = selected * info.count;
-    byId('b-pack-art').innerHTML = packSvg(selected, cards);
+    const detail = describe(p, selected);
+    stageTitle.textContent = p.name;
+    stageSub.textContent = p.sub;
+    byId('b-pack-art').innerHTML = packSvg(p, selected, 's');
     byId('b-options').replaceChildren(...list.map((n) => {
-      const d = describe(n);
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'b-pill' + (n > 1 && n === info.free ? ' best' : '');
-      button.setAttribute('aria-pressed', n === selected ? 'true' : 'false');
-      button.textContent = '×' + n;
-      button.disabled = busy || d.cost > info.credits;
-      button.addEventListener('click', () => {
+      const d = describe(p, n);
+      const b = button('×' + n, 'b-pill' + (p.mode === 'free' && n > 1 && n === info.free ? ' best' : ''));
+      b.setAttribute('aria-pressed', n === selected ? 'true' : 'false');
+      b.disabled = busy || !d.ok || d.cost > info.credits;
+      b.addEventListener('click', () => {
         selected = n;
         lastKey = '';
         render();
       });
-      return button;
-    }));
-    const openBtn = byId('b-open');
-    openBtn.disabled = busy || detail.cost > info.credits;
-    byId('b-open-sub').textContent = detail.text;
-    byId('b-info').textContent = `${info.free}/${info.max_free} gratuits · ${info.credits.toLocaleString('fr-FR')} crédits · ${info.price} crédits/booster payant`;
-    renderOdds(cards);
-  }
-
-  function renderModes() {
-    const box = byId('b-modes');
-    if (!info || !state.user || activeReveal) {
-      box.hidden = true;
-      return;
-    }
-    box.hidden = false;
-    const daily = info.daily || null;
-    byId('b-daily-theme').textContent = daily && daily.theme ? daily.theme.nom : 'Thème indisponible';
-    const btn = byId('b-daily-btn');
-    if (!daily || !daily.available) {
-      byId('b-daily-sub').textContent = 'Déjà ouvert aujourd’hui. Un nouveau thème t’attend demain.';
-      btn.disabled = true;
-    } else {
-      byId('b-daily-sub').textContent = `5 cartes · ${LABELS[daily.min] || 'Épique'} garanti · thème du jour`;
-      btn.disabled = busy;
-    }
-    const grid = byId('b-genres');
-    const key = (info.genres || []).map((g) => g.id + ':' + g.count).join(',') + '|' + busy + '|' + info.credits;
-    if (grid.dataset.key === key) {
-      return;
-    }
-    grid.dataset.key = key;
-    grid.replaceChildren(...(info.genres || []).map((g) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'b-genre';
-      b.disabled = busy || info.credits < info.genre_price;
-      const strong = document.createElement('strong');
-      strong.textContent = g.nom;
-      const span = document.createElement('span');
-      span.textContent = `${g.count.toLocaleString('fr-FR')} jeux · ${info.genre_price} cr.`;
-      b.append(strong, span);
-      b.addEventListener('click', () => openPack('genre', g.id));
       return b;
     }));
+    byId('b-options').hidden = list.length < 2;
+    byId('b-open').disabled = busy || !detail.ok || detail.cost > info.credits;
+    byId('b-open-sub').textContent = detail.text;
+    byId('b-info').textContent = `${info.credits.toLocaleString('fr-FR')} crédits`
+      + (p.mode === 'free' ? ` · ${info.free}/${info.max_free} gratuits · ${info.price} crédits/booster payant` : '');
+    renderOdds(p, selected);
   }
 
   function render() {
     const stage = byId('b-stage');
     if (!state.user || !info) {
       stage.hidden = true;
-      byId('b-modes').hidden = true;
+      shopEl.hidden = true;
       byId('b-msg').textContent = !state.user ? 'Connecte-toi pour ouvrir des boosters.' : 'Chargement…';
       lastKey = '';
       return;
     }
-    stage.hidden = Boolean(activeReveal);
-    byId('b-modes').hidden = Boolean(activeReveal);
-    byId('b-timer').textContent = info.free >= info.max_free
-      ? 'Stock plein (50/50)'
+    const hideAll = Boolean(activeReveal) || showingResult;
+    stage.hidden = hideAll || view !== 'stage';
+    shopEl.hidden = hideAll || view !== 'shop';
+    const freeText = info.free >= info.max_free
+      ? `Stock plein (${info.max_free}/${info.max_free})`
       : 'Prochain booster gratuit dans ' + formatTime(info.next_in);
-    const key = `${info.free}|${info.credits}|${busy}|${selected}`;
+    freeLine.textContent = `${info.free}/${info.max_free} gratuits · ${freeText} · ${info.credits.toLocaleString('fr-FR')} crédits`;
+    byId('b-timer').textContent = product && product.mode === 'free' ? freeText : '';
+    const key = [view, tab, info.free, info.credits, busy, selected, product ? product.key : '', info.daily && info.daily.available, (info.genres || []).length, info.is_admin].join('|');
     if (key !== lastKey) {
       lastKey = key;
-      renderControls();
+      if (view === 'shop') {
+        renderShop();
+      } else {
+        renderStage();
+      }
     }
-    renderModes();
   }
 
   function applyState(next) {
@@ -248,25 +482,30 @@
     render();
   }
 
-  async function openPack(pack, genreId) {
+  async function openProduct(p, n) {
     if (busy || !info) {
       return;
     }
-    if (pack === 'genre') {
-      if (info.credits < info.genre_price) {
-        byId('b-msg').textContent = MSG.insufficient_credits;
-        return;
-      }
-      if (!window.confirm(`Dépenser ${info.genre_price} crédits pour un booster de ce genre ?`)) {
-        return;
-      }
+    const d = describe(p, n);
+    if (!d.ok) {
+      byId('b-msg').textContent = MSG.daily_used;
+      return;
+    }
+    if (d.cost > info.credits) {
+      byId('b-msg').textContent = MSG.insufficient_credits;
+      return;
+    }
+    if (d.cost > 0 && !window.confirm(`Dépenser ${d.cost.toLocaleString('fr-FR')} crédits pour ${plural(n, 'booster')} ?`)) {
+      return;
     }
     busy = true;
+    showingResult = false;
     render();
     byId('b-msg').textContent = '';
     byId('b-summary').textContent = '';
     try {
-      const data = await call('open', 'POST', { count: 1, pack, genre_id: genreId || 0 });
+      const data = await call('open', 'POST', { count: n, pack: p.pack, genre_id: p.genre_id || 0, tier: p.tier || '' });
+      lastOpen = { p, n };
       applyState(data.state);
       if (visible && state.user) {
         startCardReveal(data);
@@ -277,12 +516,26 @@
     busy = false;
     lastKey = '';
     render();
+    if (!info) {
+      refresh();
+    }
+  }
+
+  function triggerOpen() {
+    if (!info || busy || !product) {
+      return;
+    }
+    const pack = byId('b-pack');
+    pack.classList.remove('rip');
+    void pack.offsetWidth;
+    pack.classList.add('rip');
+    openProduct(product, selected);
   }
 
   function updateRevealButton() {
-    const button = byId('b-reveal');
+    const b = byId('b-reveal');
     const closed = document.querySelectorAll('#b-result .flip:not(.open)').length;
-    button.hidden = closed === 0;
+    b.hidden = closed === 0;
   }
 
   function reveal(wrap) {
@@ -326,6 +579,9 @@
     front.append(renderCard(game), tag, holo);
     inner.append(back, front);
     wrap.append(inner);
+    if (opened && game.nouveau) {
+      wrap.append(el('span', 'new-tag', 'Nouveau'));
+    }
     wrap.addEventListener('click', () => reveal(wrap));
     wrap.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
@@ -374,15 +630,20 @@
       tally[game.rarete] = (tally[game.rarete] || 0) + game.obtenu;
       cards += game.obtenu;
     }
-    const parts = TIERS.slice().reverse().filter((tier) => tally[tier]).map((tier) => `${tally[tier]} ${LABELS[tier]}`);
+    const parts = TIERS.slice().reverse().filter((t) => tally[t]).map((t) => `${tally[t]} ${LABELS[t]}`);
     const o = data.opened;
+    const list = `${cards} cartes : ${parts.join(', ')}`;
     if (o.pack === 'daily') {
-      return `${plural(5, 'carte')} du pack du jour · ${parts.join(', ')}`;
+      return `Pack du jour · ${list}`;
     }
-    if (o.pack === 'genre') {
-      return `${plural(o.boosters, 'booster')} de genre ouvert${o.boosters > 1 ? 's' : ''} (${o.cost} crédits) · ${cards} cartes : ${parts.join(', ')}`;
+    if (o.pack === 'classic' || o.pack === 'genre_std') {
+      return `${plural(o.boosters, 'booster')} ouvert${o.boosters > 1 ? 's' : ''} (${o.free} gratuit${o.free > 1 ? 's' : ''}, ${o.paid} payant${o.paid > 1 ? 's' : ''}, ${o.cost} crédits) · ${list}`;
     }
-    return `${plural(o.boosters, 'booster')} ouvert${o.boosters > 1 ? 's' : ''} (${o.free} gratuit${o.free > 1 ? 's' : ''}, ${o.paid} payant${o.paid > 1 ? 's' : ''}, ${o.cost} crédits) · ${cards} cartes : ${parts.join(', ')}`;
+    return `${plural(o.boosters, 'booster')} ouvert${o.boosters > 1 ? 's' : ''} (${o.cost.toLocaleString('fr-FR')} crédits) · ${list}`;
+  }
+
+  function recapText(o) {
+    return `${o.new} nouvelle${o.new > 1 ? 's' : ''} carte${o.new > 1 ? 's' : ''}, ${o.dupes} doublon${o.dupes > 1 ? 's' : ''}`;
   }
 
   function revealAll() {
@@ -408,24 +669,15 @@
     const cards = data.items
       .slice()
       .sort((a, b) => TIERS.indexOf(a.rarete) - TIERS.indexOf(b.rarete))
-      .flatMap((game) => Array.from({ length: game.obtenu }, () => Object.assign({}, game, { obtenu: 1 })));
+      .flatMap((game) => Array.from({ length: game.obtenu }, (_, i) => Object.assign({}, game, { obtenu: 1, nouveau: Boolean(game.nouveau) && i === 0 })));
 
     if (!cards.length) {
+      showingResult = true;
       showSummary(data);
       summary.textContent = summaryText(data);
+      render();
       return;
     }
-
-    const el = (tag, className, text) => {
-      const node = document.createElement(tag);
-      if (className) {
-        node.className = className;
-      }
-      if (text !== undefined) {
-        node.textContent = text;
-      }
-      return node;
-    };
 
     const scene = el('section', 'gv-reveal');
     scene.setAttribute('aria-label', 'Révélation des cartes');
@@ -466,26 +718,45 @@
     }
 
     function finish() {
+      showingResult = true;
       cleanup();
       showSummary(data);
-      summary.textContent = summaryText(data);
+      const recap = el('strong', 'b-recap-main', recapText(data.opened));
+      const detail = document.createTextNode(summaryText(data));
       const actions = el('div', 'gv-reveal-controls');
-      const again = el('button', 'primary', 'Ouvrir un autre');
-      const collection = el('button', 'ghost', 'Voir ma collection');
-      again.type = 'button';
-      collection.type = 'button';
+      const again = button('Ouvrir un autre', 'primary');
+      const change = button('Changer de booster', 'ghost');
+      const collection = button('Voir ma collection', 'ghost');
       again.addEventListener('click', () => {
-        byId('b-open').scrollIntoView({ behavior: 'smooth', block: 'center' });
-        byId('b-open').focus();
-      });
-      collection.addEventListener('click', () => {
-        const tab = document.querySelector('[data-view="collection"]');
-        if (tab) {
-          tab.click();
+        clearResult();
+        showingResult = false;
+        if (lastOpen) {
+          product = lastOpen.p;
+          selected = lastOpen.n;
+          view = 'stage';
+        }
+        lastKey = '';
+        render();
+        if (lastOpen) {
+          openProduct(lastOpen.p, lastOpen.n);
         }
       });
-      actions.append(again, collection);
-      summary.append(actions);
+      change.addEventListener('click', () => {
+        clearResult();
+        showingResult = false;
+        view = 'shop';
+        lastKey = '';
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+      collection.addEventListener('click', () => {
+        const t = document.querySelector('[data-view="collection"]');
+        if (t) {
+          t.click();
+        }
+      });
+      actions.append(again, change, collection);
+      summary.replaceChildren(recap, detail, actions);
       summary.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
@@ -538,7 +809,7 @@
         card.classList.add('open');
         scene.dataset.tier = tier;
         tierLine.textContent = LABELS[tier];
-        caption.textContent = game.titre;
+        caption.textContent = game.nouveau ? game.titre + ' · Nouveau !' : game.titre;
         next.textContent = index + 1 === cards.length ? 'Voir le bilan' : 'Carte suivante';
         updateThumbs(true);
         return;
@@ -558,7 +829,7 @@
     summary.textContent = '';
     activeReveal = cleanup;
     stage.hidden = true;
-    byId('b-modes').hidden = true;
+    shopEl.hidden = true;
     stage.after(scene);
 
     pile.addEventListener('click', advance);
@@ -590,50 +861,6 @@
     render();
   }
 
-  function triggerOpen() {
-    if (!info || busy) {
-      return;
-    }
-    const detail = describe(selected);
-    if (detail.cost > info.credits) {
-      byId('b-msg').textContent = MSG.insufficient_credits;
-      return;
-    }
-    if (detail.cost > 0 && !window.confirm(`Dépenser ${detail.cost} crédits pour ${plural(detail.paid, 'booster')} payant${detail.paid > 1 ? 's' : ''} ?`)) {
-      return;
-    }
-    const pack = byId('b-pack');
-    pack.classList.remove('rip');
-    void pack.offsetWidth;
-    pack.classList.add('rip');
-    open(selected);
-  }
-
-  async function open(count) {
-    if (busy) {
-      return;
-    }
-    busy = true;
-    render();
-    byId('b-msg').textContent = '';
-    byId('b-summary').textContent = '';
-    try {
-      const data = await call('open', 'POST', { count, pack: 'classic', genre_id: 0 });
-      applyState(data.state);
-      if (visible && state.user) {
-        startCardReveal(data);
-      }
-    } catch (error) {
-      byId('b-msg').textContent = error.message;
-    }
-    busy = false;
-    lastKey = '';
-    render();
-    if (!info) {
-      refresh();
-    }
-  }
-
   function tick() {
     if (!visible) {
       return;
@@ -661,10 +888,13 @@
     visible = true;
     byId('browse').hidden = true;
     byId('booster').hidden = false;
-    document.querySelectorAll('.tab').forEach((tab) => tab.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
     byId('tab-booster').classList.add('active');
     info = null;
     lastKey = '';
+    view = 'shop';
+    showingResult = false;
+    clearResult();
     render();
     if (state.user) {
       refresh();
@@ -682,7 +912,6 @@
     byId('browse').hidden = false;
     byId('booster').hidden = true;
     byId('tab-booster').classList.remove('active');
-    byId('b-modes').hidden = true;
   }
 
   const packEl = byId('b-pack');
@@ -733,7 +962,6 @@
   revealButton.addEventListener('click', revealAll);
 
   byId('b-open').addEventListener('click', triggerOpen);
-  byId('b-daily-btn').addEventListener('click', () => openPack('daily'));
 
   byId('b-result').addEventListener('pointermove', (event) => {
     const face = event.target.closest('.flip.open .front');
@@ -746,5 +974,5 @@
   });
 
   byId('tab-booster').addEventListener('click', showBooster);
-  document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', hideBooster));
+  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', hideBooster));
 })();

@@ -1,0 +1,159 @@
+.b-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 0 0 .6rem;
+}
+
+.b-head h2 {
+  margin: 0;
+  font-size: clamp(1.8rem, 5vw, 2.8rem);
+  font-weight: 900;
+  color: var(--text);
+}
+
+.b-tabs {
+  display: flex;
+  gap: .3rem;
+  padding: .3rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.b-tabs button {
+  padding: .55rem 1.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.b-tabs button.active {
+  background: #ff8a00;
+  color: #1a0f00;
+}
+
+.b-free-line {
+  margin: 0 0 1.4rem;
+  color: var(--muted);
+  font-family: ui-monospace, monospace;
+  font-size: .85rem;
+}
+
+.b-rail-sec {
+  margin-bottom: 1.6rem;
+}
+
+.b-rail-head h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  color: var(--text);
+}
+
+.b-rail-head p {
+  margin: .2rem 0 0;
+  color: var(--muted);
+  font-size: .88rem;
+}
+
+.b-rail {
+  display: flex;
+  gap: 1.4rem;
+  overflow-x: auto;
+  padding: 1.2rem .6rem 1.6rem;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+
+.b-tile {
+  flex: 0 0 auto;
+  width: 210px;
+  display: grid;
+  gap: .7rem;
+  justify-items: center;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text);
+  cursor: pointer;
+  scroll-snap-align: center;
+  transition: transform .2s ease;
+}
+
+.b-tile:hover:not(:disabled) {
+  transform: translateY(-8px) scale(1.03);
+}
+
+.b-tile:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.b-tile-art {
+  width: 100%;
+}
+
+.b-tile-art svg {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 14px 18px rgba(0, 0, 0, .5));
+}
+
+.b-tile-price {
+  padding: .25rem .8rem;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-family: ui-monospace, monospace;
+  font-size: .8rem;
+  color: var(--text);
+}
+
+.b-stage-head {
+  display: grid;
+  justify-items: center;
+  gap: .3rem;
+  margin-bottom: 1rem;
+  text-align: center;
+}
+
+.b-stage-head h3 {
+  margin: 0;
+  font-size: clamp(1.6rem, 4vw, 2.4rem);
+  font-weight: 900;
+}
+
+.b-stage-head p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.b-stage-head .b-back {
+  justify-self: start;
+}
+
+.new-tag {
+  position: absolute;
+  top: -.5rem;
+  left: -.3rem;
+  z-index: 3;
+  padding: .2rem .6rem;
+  border-radius: 10px;
+  background: #fff;
+  color: #111;
+  font-size: .75rem;
+  font-weight: 800;
+  transform: rotate(-8deg);
+}
+
+.b-recap-main {
+  display: block;
+  margin-bottom: .3rem;
+  font-size: 1.15rem;
+  color: var(--text);
+}
