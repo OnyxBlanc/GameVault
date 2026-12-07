@@ -8,9 +8,16 @@
     insufficient_credits: 'Crédits insuffisants (frais de dépôt inclus).',
     insufficient_cards: 'Tu ne possèdes pas assez d’exemplaires de cette carte.',
     price_below_min: 'Prix inférieur au minimum autorisé.',
+    cannot_bid_own: 'Tu ne peux pas enchérir sur ta propre enchère.',
+    bid_too_low: 'Enchère trop basse.',
+    auction_closed: 'Cette enchère est terminée.',
+    not_found: 'Élément introuvable ou déjà clôturé.',
     invalid_params: 'Paramètres invalides.',
     market_disabled: 'Le marché est temporairement fermé.',
-    unauthenticated: 'Connecte-toi pour vendre.',
+    maintenance: 'Site en maintenance.',
+    banned: 'Compte banni.',
+    timeout: 'Compte temporairement suspendu.',
+    unauthenticated: 'Connecte-toi pour utiliser le marché.',
     server_error: 'Erreur serveur. Vérifie que la migration 2026-12-02_vente.sql est exécutée.'
   };
   const HOURS = [12, 24, 48];
@@ -21,6 +28,8 @@
   let query = '';
   let sort = 'doublons_desc';
   let timer = null;
+  let aucTicker = null;
+  let defaultMode = 'fixed';
   let busy = false;
 
   function el(tag, cls, text) {
@@ -67,9 +76,29 @@
     return cfg.deposit > 0 && total > 0 ? Math.max(1, Math.ceil(total * cfg.deposit / 100)) : 0;
   }
 
+  function parseDate(str) {
+    if (!str) return null;
+    const d = new Date(String(str).replace(' ', 'T'));
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function remainingText(end) {
+    if (!end) return '';
+    const ms = end.getTime() - Date.now();
+    if (ms <= 0) return 'Terminée';
+    const totalMin = Math.floor(ms / 60000);
+    const d = Math.floor(totalMin / 1440);
+    const h = Math.floor((totalMin % 1440) / 60);
+    const m = totalMin % 60;
+    if (d > 0) return 'Fin dans ' + d + ' j ' + h + ' h';
+    if (h > 0) return 'Fin dans ' + h + ' h ' + m + ' min';
+    const s = Math.floor((ms % 60000) / 1000);
+    return 'Fin dans ' + m + ' min ' + s + ' s';
+  }
+
   function openDialog(item, onDone) {
     const dlg = el('dialog', 'v-dialog');
-    const s = { mode: 'fixed', hours: 24 };
+    const s = { mode: defaultMode, hours: 24 };
     const minP = Number(cfg.min[item.rarete] || 1);
 
     const head = el('div', 'v-head');
@@ -270,7 +299,7 @@
         info.textContent = 'Page ' + data.page + ' / ' + pages;
         prev.disabled = data.page <= 1;
         next.disabled = data.page >= pages;
-        setMsg(data.items.length ? 'Choisis une carte pour la mettre en vente.' : 'Aucune carte à vendre dans ta collection.');
+        setMsg(data.items.length ? (defaultMode === 'auction' ? 'Choisis une carte pour la mettre aux enchères.' : 'Choisis une carte pour la mettre en vente.') : 'Aucune carte à vendre dans ta collection.');
         grid.replaceChildren(...data.items.map((it) => {
           const card = el('article', 'm-card');
           if (it.image_url) {
@@ -307,15 +336,120 @@
     await load();
   }
 
+  async function renderAuctions(body) {
+    const bar = el('div', 'm-toolbar');
+    const goSell = el('button', 'primary', 'Mettre une carte aux enchères');
+    goSell.type = 'button';
+    goSell.addEventListener('click', () => {
+      openSellTab('auction');
+    });
+    bar.append(goSell);
+    const grid = el('div', 'm-grid');
+    body.replaceChildren(bar, grid);
+
+    if (aucTicker) clearInterval(aucTicker);
+    const clocks = [];
+    aucTicker = setInterval(() => {
+      clocks.forEach((c) => {
+        c.node.textContent = remainingText(c.end);
+        c.node.classList.toggle('soon', c.end.getTime() - Date.now() < 600000);
+      });
+    }, 1000);
+
+    async function refresh() {
+      setMsg('Chargement…');
+      try {
+        const data = await api(API + '?a=auctions', 'GET');
+        setMsg(data.items.length ? '' : 'Aucune enchère en cours.');
+        clocks.length = 0;
+        grid.replaceChildren(...data.items.map((a) => {
+          const card = el('article', 'm-card');
+          if (a.image_url) {
+            const img = document.createElement('img');
+            img.src = a.image_url;
+            img.alt = a.titre;
+            img.loading = 'lazy';
+            card.append(img);
+          }
+          const cb = el('div', 'm-card-body');
+          const minBid = Number(a.meilleur_encherisseur_id ? Number(a.prix_actuel) + 1 : a.prix_actuel);
+          const end = parseDate(a.fin_le);
+          const clock = el('div', 'm-countdown', end ? remainingText(end) : a.fin_le);
+          if (end) clocks.push({ node: clock, end });
+
+          cb.append(
+            el('h3', '', a.titre),
+            el('div', 'm-meta', (RAR[a.rarete] || a.rarete) + ' · par ' + a.vendeur),
+            el('div', 'm-price', 'Actuel : ' + nf(a.prix_actuel) + ' crédits'),
+            clock,
+            el('div', 'm-meta', a.meilleur_encherisseur ? 'Mené par ' + a.meilleur_encherisseur : 'Aucune enchère'),
+            el('div', 'm-meta', 'Enchère minimale : ' + nf(minBid) + ' cr.')
+          );
+          if (Number(a.achat_immediat) > 0) {
+            cb.append(el('div', 'm-meta', 'Achat immédiat : ' + nf(a.achat_immediat) + ' cr.'));
+          }
+          const act = el('div', 'm-actions');
+          const inp = el('input');
+          inp.type = 'number';
+          inp.min = String(minBid);
+          inp.value = String(minBid);
+          const btn = el('button', 'primary', 'Enchérir');
+          btn.type = 'button';
+          btn.addEventListener('click', async () => {
+            const montant = Number(inp.value);
+            if (!montant || montant < minBid) {
+              setMsg('Enchère trop basse : minimum ' + nf(minBid) + ' cr.');
+              return;
+            }
+            if (busy) return;
+            busy = true;
+            try {
+              await api(API + '?a=auction_bid', 'POST', { id: Number(a.id), montant });
+              setMsg('Enchère enregistrée !');
+              await refresh();
+            } catch (err) {
+              setMsg(err.message);
+            }
+            busy = false;
+          });
+          act.append(inp, btn);
+          cb.append(act);
+          card.append(cb);
+          return card;
+        }));
+      } catch (err) {
+        setMsg(err.message);
+      }
+    }
+
+    await refresh();
+  }
+
   const subs = document.querySelector('#market .m-subtabs');
+  function openSellTab(mode) {
+    if (!subs) return;
+    if (aucTicker) { clearInterval(aucTicker); aucTicker = null; }
+    defaultMode = mode || 'fixed';
+    const b = subs.querySelector('button[data-sub="sell"]');
+    subs.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+    setMsg('');
+    render(byId('m-body'));
+  }
+
   if (subs) {
     subs.addEventListener('click', (event) => {
       const b = event.target.closest('button');
-      if (!b || b.dataset.sub !== 'sell') return;
-      event.stopImmediatePropagation();
-      subs.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
-      setMsg('');
-      render(byId('m-body'));
+      if (!b) return;
+      if (aucTicker) { clearInterval(aucTicker); aucTicker = null; }
+      if (b.dataset.sub === 'sell') {
+        event.stopImmediatePropagation();
+        openSellTab('fixed');
+      } else if (b.dataset.sub === 'auctions') {
+        event.stopImmediatePropagation();
+        subs.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+        setMsg('');
+        renderAuctions(byId('m-body'));
+      }
     }, true);
   }
 })();
