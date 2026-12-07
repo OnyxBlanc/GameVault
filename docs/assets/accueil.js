@@ -1,11 +1,15 @@
 'use strict';
-/* Page d'accueil et menu mobile */
+/* Page d'accueil, menu mobile et couche responsive commune. */
 (function () {
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = new URL('responsive.css?v=20261207', document.currentScript.src).href;
+  link.id = 'gv-responsive';
+  if (!document.getElementById(link.id)) document.head.append(link);
   const main = document.querySelector('main');
   const nav = document.getElementById('menu');
   const toggle = document.getElementById('menu-toggle');
   const homeBtn = document.getElementById('tab-home');
-
   function closeMenu() {
     nav.classList.remove('open');
     toggle.setAttribute('aria-expanded', 'false');
@@ -18,7 +22,6 @@
     window.scrollTo({ top: 0 });
   }
   window.showHome = home;
-
   nav.addEventListener('click', (event) => {
     const b = event.target.closest('button');
     if (!b) return;
@@ -27,33 +30,23 @@
     if (b === homeBtn) { home(); return; }
     homeBtn.classList.remove('active');
     main.classList.remove('home');
-    if (b.id === 'tab-wiki') {
-      window.openWiki();
-      b.classList.add('active');
-    }
+    if (b.id === 'tab-wiki') { window.openWiki(); b.classList.add('active'); }
   });
   toggle.addEventListener('click', () => {
     toggle.setAttribute('aria-expanded', String(nav.classList.toggle('open')));
   });
-  document.querySelector('.brand').addEventListener('click', (event) => {
-    event.preventDefault();
-    homeBtn.click();
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && nav.classList.contains('open')) { closeMenu(); toggle.focus(); }
   });
+  document.querySelector('.brand').addEventListener('click', (event) => { event.preventDefault(); homeBtn.click(); });
   document.getElementById('footer-wiki').addEventListener('click', () => {
-    homeBtn.classList.remove('active');
-    main.classList.remove('home');
+    homeBtn.classList.remove('active'); main.classList.remove('home');
   });
-
   document.getElementById('home-start').addEventListener('click', () => {
-    if (state.user) {
-      document.getElementById('tab-booster').click();
-    } else {
-      setAuthMode('register');
-      document.getElementById('auth').showModal();
-    }
+    if (state.user) document.getElementById('tab-booster').click();
+    else { setAuthMode('register'); document.getElementById('auth').showModal(); }
   });
   document.getElementById('home-cards').addEventListener('click', () => document.getElementById('tab-wiki').click());
-  /* une inscription depuis l'accueil mène au pack de départ */
   document.getElementById('auth-form').addEventListener('submit', () => {
     setTimeout(() => {
       if (state.user && main.classList.contains('home')) document.querySelector('[data-view="collection"]').click();
