@@ -6,6 +6,10 @@
   link.href = new URL('responsive.css?v=20261207', document.currentScript.src).href;
   link.id = 'gv-responsive';
   if (!document.getElementById(link.id)) document.head.append(link);
+  const pwa = document.createElement('script');
+  pwa.src = new URL('pwa.js?v=20261207', document.currentScript.src).href;
+  pwa.defer = true;
+  document.head.append(pwa);
   const main = document.querySelector('main');
   const nav = document.getElementById('menu');
   const toggle = document.getElementById('menu-toggle');
