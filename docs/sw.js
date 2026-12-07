@@ -1,10 +1,9 @@
 'use strict';
-const CACHE = 'gv-shell-20261207';
-const SHELL = ['./', 'assets/icon.svg', 'assets/icon-maskable.svg', 'manifest.webmanifest'];
+const CACHE = 'gv-shell-20261207b';
 const OFFLINE = '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GameVault</title><body style="margin:0;min-height:100vh;display:grid;place-content:center;gap:.6rem;background:#07060a;color:#e4f3ff;font-family:monospace;text-align:center;padding:1rem"><h1>GameVault</h1><p>Connexion Internet indisponible.</p><p>Reconnecte-toi puis recharge la page.</p></body></html>';
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', (event) => {

@@ -7,7 +7,7 @@
   link.id = 'gv-responsive';
   if (!document.getElementById(link.id)) document.head.append(link);
   const pwa = document.createElement('script');
-  pwa.src = new URL('pwa.js?v=20261207', document.currentScript.src).href;
+  pwa.src = new URL('pwa.js?v=20261207b', document.currentScript.src).href;
   pwa.defer = true;
   document.head.append(pwa);
   const main = document.querySelector('main');
