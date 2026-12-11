@@ -5,9 +5,10 @@ cd "$(dirname "$0")/.."
 rm -rf dist
 mkdir -p dist/api dist/assets
 
-# Front
-cp docs/index.html dist/
-cp docs/assets/* dist/assets/
+# Front : on régénère index.html depuis les partiels, puis on copie le tout
+python3 scripts/build-html.py
+cp docs/index.html docs/sw.js docs/manifest.webmanifest dist/
+cp -r docs/assets/. dist/assets/
 
 cat > dist/.htaccess <<'EOF'
 Options -Indexes

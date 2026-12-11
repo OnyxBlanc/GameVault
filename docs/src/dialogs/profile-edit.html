@@ -1,0 +1,63 @@
+<dialog id='p-edit' class='p-dialog'>
+  <form id='pe-form' class='p-form'>
+    <h2>Personnaliser mon profil</h2>
+    <label>Bio (160 car. max)<textarea id='pe-bio' maxlength='160' rows='3'></textarea></label>
+    <label>URL de l'avatar (https://…)<input id='pe-avatar' type='url' maxlength='500'></label>
+    <label>Titre affiché<input id='pe-titre' type='text' maxlength='64' placeholder='Ex: Pilier de la salle'></label>
+    <label>Cadre d'avatar
+      <select id='pe-frame'>
+        <option value='auto'>Automatique</option>
+        <option value='or'>Or</option>
+        <option value='mythique'>Mythique</option>
+        <option value='ethere'>Éthéré</option>
+        <option value='sakura'>Sakura</option>
+        <option value='neon'>Néon</option>
+      </select>
+    </label>
+    <label>Style du pseudo
+      <select id='pe-pstyle'>
+        <option value='default'>Par défaut</option>
+        <option value='sakura'>Sakura</option>
+        <option value='ocean'>Océan</option>
+        <option value='braise'>Braise</option>
+        <option value='or'>Or</option>
+        <option value='prisme'>Dégradé Prisme</option>
+        <option value='aurore'>Dégradé Aurore</option>
+      </select>
+    </label>
+    <label>Thème du profil
+      <select id='pe-theme'>
+        <option value='none'>Aucun</option>
+        <option value='sakura'>Sakura</option>
+        <option value='nuit'>Nuit étoilée</option>
+        <option value='ocean'>Océan</option>
+        <option value='braise'>Braise</option>
+        <option value='jade'>Jade</option>
+        <option value='or'>Or</option>
+      </select>
+    </label>
+    <label>Style de vitrine
+      <select id='pe-sstyle'>
+        <option value='projecteur'>Projecteur (1re carte en grand)</option>
+        <option value='classeur'>Classeur (toutes à plat)</option>
+      </select>
+    </label>
+    <label>Confidentialité du profil
+      <select id='pe-priv-p'>
+        <option value='public'>Public</option>
+        <option value='private'>Privé</option>
+      </select>
+    </label>
+    <label>Confidentialité de la collection
+      <select id='pe-priv-c'>
+        <option value='public'>Public</option>
+        <option value='private'>Privé</option>
+      </select>
+    </label>
+    <p id='pe-err' class='error' role='alert'></p>
+    <div class='actions'>
+      <button type='submit' class='primary'>Enregistrer</button>
+      <button type='button' id='pe-cancel' class='ghost'>Annuler</button>
+    </div>
+  </form>
+</dialog>

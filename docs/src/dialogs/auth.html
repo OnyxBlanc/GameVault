@@ -1,0 +1,14 @@
+<dialog id='auth'>
+  <form id='auth-form'>
+    <h2 id='auth-title'>Connexion</h2>
+    <label id='email-wrap' hidden>Email<input id='email' type='email' maxlength='190' autocomplete='email'></label>
+    <label>Pseudo<input id='pseudo' required minlength='3' maxlength='32' autocomplete='username'></label>
+    <label>Mot de passe<input id='password' type='password' required minlength='8' maxlength='200' autocomplete='current-password'></label>
+    <p id='auth-error' class='error' role='alert'></p>
+    <div class='actions'>
+      <button type='submit' id='auth-submit' class='primary'>Se connecter</button>
+      <button type='button' id='auth-switch' class='ghost'>Pas de compte ? Créer un compte</button>
+      <button type='button' id='auth-cancel' class='ghost'>Annuler</button>
+    </div>
+  </form>
+</dialog>

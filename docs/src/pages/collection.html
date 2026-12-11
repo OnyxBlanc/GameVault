@@ -1,0 +1,25 @@
+<section id='starter' class='panel' hidden>
+  <p id='starter-text'>Bienvenue ! Ouvre ton pack de départ pour recevoir 5 jeux.</p>
+  <button type='button' id='starter-btn' class='primary'>Ouvrir mon pack</button>
+  <div id='starter-result' class='grid'></div>
+</section>
+<div id='browse'>
+  <section class='toolbar'>
+    <input id='search' type='search' placeholder='Rechercher un jeu' maxlength='100' aria-label='Rechercher un jeu'>
+    <select id='genre' aria-label='Filtrer par genre'><option value=''>Tous les genres</option></select>
+    <select id='sort' aria-label='Trier par'>
+      <option value='nom_asc'>Nom A → Z</option>
+      <option value='nom_desc'>Nom Z → A</option>
+      <option value='rarete_desc'>Rareté : la plus rare d'abord</option>
+      <option value='rarete_asc'>Rareté : la plus commune d'abord</option>
+      <option value='doublons_desc' id='sort-doublons' hidden>Doublons : le plus d'exemplaires</option>
+    </select>
+  </section>
+  <p id='status' role='status'></p>
+  <section id='grid' class='grid'></section>
+  <nav class='pager'>
+    <button type='button' id='prev'>Précédent</button>
+    <span id='page-info'></span>
+    <button type='button' id='next'>Suivant</button>
+  </nav>
+</div>

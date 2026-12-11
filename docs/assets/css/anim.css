@@ -1,0 +1,101 @@
+/* Animations glitch : brèves, coupées si « réduire les animations » est activé */
+@media (prefers-reduced-motion:no-preference){
+  /* démarrage */
+  #boot{position:fixed;inset:0;z-index:100;background:#07060a;display:grid;place-content:center;font:1.6rem var(--titre);color:var(--accent);white-space:pre;pointer-events:none;animation:boot-out .35s 1s steps(4) forwards}
+  @keyframes boot-out{to{opacity:0;visibility:hidden;clip-path:inset(50% 0 50% 0)}}
+
+  /* titre découpé */
+  #accueil h2{position:relative}
+  #accueil h2::before,#accueil h2::after{content:attr(data-text);position:absolute;inset:0;opacity:0;pointer-events:none}
+  #accueil h2::before{color:var(--rouge);animation:coupe 4.5s steps(1) infinite}
+  #accueil h2::after{color:var(--cyan);animation:coupe 4.5s .12s steps(1) infinite reverse}
+  @keyframes coupe{0%,86%,100%{opacity:0}88%{opacity:1;clip-path:inset(10% 0 60% 0);transform:translateX(-8px)}91%{opacity:1;clip-path:inset(55% 0 15% 0);transform:translateX(9px)}94%{opacity:0}}
+
+  /* l'ange se déchire */
+  .h-ange>g{animation:dechire 6s steps(1) infinite}
+  @keyframes dechire{0%,100%{transform:none}90%{transform:translateX(-18px) skewX(7deg)}93%{transform:translateX(14px)}96%{transform:none}}
+  .h-ange>path{animation:parasite 2.4s steps(1) infinite}
+  @keyframes parasite{40%{transform:translate(30px,-8px)}55%{transform:translate(-22px,6px)}70%{transform:none}}
+
+  /* survol : cartes et menu */
+  .grid>.card:hover,.m-card:hover,.s-card:hover,.h-steps li:hover{animation:secousse .3s steps(2) 1}
+  .tabs button:hover:not(.active){animation:secousse .25s steps(2) 1}
+  @keyframes secousse{30%{transform:translate(-4px,1px);filter:drop-shadow(5px 0 #ff3c5a)}65%{transform:translate(4px,-1px);filter:drop-shadow(-5px 0 #3cdcff)}}
+
+  /* arrivée des cartes */
+  #col .grid>.card,#wiki .grid>*,.m-grid>.m-card,.s-grid>.s-card,.h-steps li{animation:arrivee .45s steps(6) backwards}
+  .grid>:nth-child(2),.m-grid>:nth-child(2),.s-grid>:nth-child(2),.h-steps li:nth-child(2){animation-delay:.07s}
+  .grid>:nth-child(3),.m-grid>:nth-child(3),.s-grid>:nth-child(3),.h-steps li:nth-child(3){animation-delay:.14s}
+  .grid>:nth-child(n+4),.m-grid>:nth-child(n+4){animation-delay:.21s}
+  @keyframes arrivee{from{opacity:0;clip-path:inset(0 0 100% 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
+
+  /* changement de page */
+  body.page-glitch main{animation:page .28s steps(3)}
+  @keyframes page{0%{transform:translateX(-10px);clip-path:inset(20% 0 40% 0)}50%{transform:translateX(8px);clip-path:inset(60% 0 5% 0)}100%{transform:none;clip-path:inset(0)}}
+
+  /* fenêtres */
+  dialog[open]{animation:fenetre .25s steps(5)}
+  @keyframes fenetre{from{clip-path:inset(49% 0 49% 0)}to{clip-path:inset(0)}}
+
+  /* carte rare révélée */
+  .gv-reveal.decrypt .gv-reveal-pile{animation:impact .6s steps(6)}
+  @keyframes impact{20%{transform:translateX(-12px) skewX(6deg);filter:drop-shadow(10px 0 #ff3c5a) drop-shadow(-10px 0 #3cdcff)}45%{transform:translateX(10px);filter:hue-rotate(120deg)}70%{transform:translateX(-5px)}}
+
+  /* barres des succès */
+  .s-bar b{animation:remplir .8s steps(12)}
+  @keyframes remplir{from{width:0}}
+}
+@media (prefers-reduced-motion:reduce){#boot{display:none}}
+
+/* ===== Cinématiques de rareté ===== */
+.cine{position:fixed;inset:0;z-index:200;overflow:hidden;cursor:pointer;background:#05040a;color:#fff;animation:c-in .25s steps(4)}
+.cine::after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.06) 0 1px,transparent 1px 4px)}
+.c-legendaire{--c:#ffd84a}.c-mythique{--c:#ff3c5a}.c-ethere{--c:#5ff4ff}
+@keyframes c-in{from{clip-path:inset(50% 0 50% 0)}to{clip-path:inset(0)}}
+.c-text{position:absolute;left:0;right:0;bottom:12vh;text-align:center;z-index:3;font-family:var(--titre)}
+.c-text strong{display:block;font-weight:400;font-size:clamp(4rem,14vw,10rem);line-height:1;color:var(--c);text-shadow:5px 0 #ff3c5a,-5px 0 #3cdcff,0 0 30px var(--c)}
+.c-text span{font-size:1.6rem}
+.cine small{position:absolute;right:1rem;top:1rem;z-index:4;opacity:.6}
+.c-bits i{position:absolute;left:var(--x);top:var(--y);width:var(--s);height:var(--s);background:var(--c);opacity:0}
+
+/* Légendaire : colonne de lumière dorée */
+.c-legendaire .c-beam{position:absolute;left:50%;top:0;bottom:0;width:36vw;transform:translateX(-50%);background:linear-gradient(90deg,transparent,rgba(255,216,74,.65),#fff8d0,rgba(255,216,74,.65),transparent);animation:c-beam 1.1s cubic-bezier(.2,.9,.3,1) both}
+@keyframes c-beam{from{width:0}60%{width:60vw}to{width:30vw}}
+.c-ring{position:absolute;left:50%;top:40%;width:20vmin;height:20vmin;margin:-10vmin;border:4px solid var(--c);animation:c-ring 1.4s .5s ease-out both}
+.c-ring.r2{animation-delay:.85s}
+@keyframes c-ring{from{opacity:1;transform:rotate(45deg) scale(.2)}to{opacity:0;transform:rotate(135deg) scale(6)}}
+.c-star{position:absolute;left:0;right:0;top:20%;text-align:center;font-size:34vmin;line-height:1;color:#07060a;filter:drop-shadow(0 0 20px #fff);animation:c-star .9s .4s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes c-star{from{transform:scale(0) rotate(-180deg)}to{transform:none}}
+.c-legendaire .c-text{animation:c-pop .5s .9s steps(5) both}
+.c-legendaire .c-bits i{animation:c-rise 1.8s var(--d) linear both}
+@keyframes c-rise{0%{opacity:0;transform:translateY(30vh)}30%{opacity:1}100%{opacity:0;transform:translateY(-40vh)}}
+@keyframes c-pop{from{opacity:0;transform:scale(1.6)}to{opacity:1;transform:none}}
+
+/* Mythique : l'écran se fissure */
+.c-mythique{background:radial-gradient(circle,#3a0612,#05040a 70%)}
+.c-crack{position:absolute;inset:0;background:var(--c);clip-path:polygon(49% 0,52% 22%,44% 38%,57% 52%,46% 71%,53% 100%,50% 100%,43% 71%,53% 52%,41% 38%,49% 22%,47% 0);animation:c-crack .8s steps(7) both,c-shake .4s .8s steps(4) 3}
+@keyframes c-crack{from{transform:scaleY(0);transform-origin:top}to{transform:scaleY(1);transform-origin:top}}
+@keyframes c-shake{25%{transform:translateX(-16px)}50%{transform:translateX(12px)}75%{transform:translateX(-6px)}}
+.c-core{position:absolute;left:0;right:0;top:18%;text-align:center;font-size:38vmin;line-height:1;color:#fff;text-shadow:0 0 40px var(--c);animation:c-pop .5s 1.2s steps(5) both,c-shake .5s 1.7s steps(5) 2}
+.c-tear{position:absolute;left:0;width:100%;height:5%;background:linear-gradient(90deg,transparent,var(--c),#3cdcff,transparent);opacity:0;animation:c-tear .7s var(--d) steps(6) 3}
+@keyframes c-tear{30%{opacity:.8;transform:translateX(-30%)}60%{opacity:.6;transform:translateX(35%)}}
+.c-mythique .c-text{animation:c-pop .5s 1.5s steps(5) both}
+.c-mythique .c-bits i{animation:c-burst 1.6s calc(.7s + var(--d)) ease-out both}
+@keyframes c-burst{from{opacity:1;transform:translate(calc(50vw - var(--x)),calc(40vh - var(--y)))}to{opacity:0;transform:none}}
+
+/* Éthéré : un ange tombe vers le joueur */
+.c-ethere{background:radial-gradient(circle at 50% 20%,#1c1650,#030208 65%)}
+.c-halo{position:absolute;left:50%;top:-30vmax;width:80vmax;height:80vmax;margin-left:-40vmax;border-radius:50%!important;background:radial-gradient(closest-side,rgba(220,250,255,.75),rgba(95,244,255,.15) 55%,transparent);animation:c-halo 2s ease-out both}
+@keyframes c-halo{from{opacity:0;transform:scale(.1)}to{opacity:1;transform:none}}
+.c-fall{position:absolute;left:50%;top:50%;width:min(900px,90vw);transform:translate(-50%,-50%);z-index:1}
+.c-angel{display:block;width:100%;overflow:visible;fill:#f6f2ff;filter:drop-shadow(5px 0 #ff3c5a) drop-shadow(-5px 0 #3cdcff) drop-shadow(0 0 24px #bff8ff);animation:c-fall 4.4s .5s cubic-bezier(.6,0,.85,.35) both}
+@keyframes c-fall{0%{opacity:0;transform:translateY(-55vh) scale(.04) rotate(-8deg)}12%{opacity:1}45%{transform:translateY(-24vh) scale(.28) rotate(6deg)}75%{transform:translateY(-6vh) scale(.9) rotate(-3deg)}88%{opacity:1}100%{opacity:0;transform:translateY(12vh) scale(5.5) rotate(0)}}
+.c-wing{transform-origin:400px 200px;animation:c-flap .9s ease-in-out infinite alternate}
+.c-right{animation-name:c-flap-r}
+@keyframes c-flap{from{transform:rotate(14deg)}to{transform:rotate(-10deg)}}
+@keyframes c-flap-r{from{transform:rotate(-14deg)}to{transform:rotate(10deg)}}
+.c-white{position:absolute;inset:0;z-index:2;background:#eafcff;opacity:0;animation:c-white 1.4s 4.5s ease-in-out both}
+@keyframes c-white{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
+.c-ethere .c-text{animation:c-pop .6s 4.9s steps(6) both}
+.c-ethere .c-bits i{animation:c-feather 3s var(--d) linear 2 both;width:calc(var(--s) / 2);height:calc(var(--s) * 2);background:#e9e6ff}
+@keyframes c-feather{0%{opacity:0;transform:translateY(-30vh) rotate(0)}25%{opacity:.9}100%{opacity:0;transform:translate(6vw,45vh) rotate(220deg)}}
